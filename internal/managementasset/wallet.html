@@ -1,0 +1,4645 @@
+<!doctype html>
+<!-- CPA-LOCAL-MANAGEMENT-PANEL -->
+<!--
+  Proxy Key Wallet — local management panel override.
+
+  This file is a locally-managed override: the management asset updater
+  detects the marker comment above and preserves this file instead of
+  replacing it with the upstream panel. The panel is admin-only and talks
+  exclusively to the /v0/management API endpoints served by this instance.
+  It is embedded in the CPAMC shell (.main-content iframe), so it follows
+  the shell's dark neutral tokens and page rhythm instead of rendering a
+  second app shell.
+-->
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Ví proxy key — Quản trị</title>
+    <style>
+      :root {
+        --bg-primary: #15181b;
+        --bg-secondary: #101316;
+        --bg-tertiary: #1b1f23;
+        --bg-elevated: #23282d;
+        --bg-hover: #2a3036;
+        --border: #353c43;
+        --border-hover: #53606b;
+        --text-primary: #f0f3f5;
+        --text-secondary: #c4cbd1;
+        --text-tertiary: #929ca6;
+        --accent: #d99a5f;
+        --accent-hover: #edaa67;
+        --accent-soft: rgba(217, 154, 95, 0.12);
+        --ok: #58bd86;
+        --warn: #d8a452;
+        --danger: #e07068;
+        --radius: 12px;
+        --radius-sm: 8px;
+        --shadow: 0 18px 52px rgba(4, 7, 9, 0.46);
+        --maxw: 1280px;
+        --sheet-w: 440px;
+        --drawer-w: 500px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-width: 0;
+      }
+      body {
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          "Helvetica Neue",
+          Arial,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+      }
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: var(--text-primary);
+      }
+      a {
+        color: var(--accent-hover);
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent-hover);
+        outline-offset: 3px;
+      }
+      .icon {
+        width: 16px;
+        height: 16px;
+        flex: 0 0 auto;
+      }
+
+      .container {
+        width: 100%;
+        max-width: var(--maxw);
+        margin: 0 auto;
+        padding: 32px 28px calc(56px + env(safe-area-inset-bottom));
+      }
+      .page-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 24px;
+        margin: 0 0 24px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid var(--border);
+      }
+      .page-head-copy {
+        min-width: 0;
+      }
+      .page-head h1 {
+        margin: 0;
+        font-size: clamp(28px, 3vw, 40px);
+        line-height: 1.08;
+        font-weight: 680;
+        letter-spacing: -0.03em;
+      }
+      .page-head .subtitle {
+        max-width: 620px;
+        margin: 10px 0 0;
+        color: var(--text-secondary);
+        font-size: 14px;
+      }
+      .status-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .status-label {
+        color: var(--text-tertiary);
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .conn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: none;
+      }
+      .conn::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--text-tertiary);
+      }
+      .conn.online {
+        color: var(--ok);
+      }
+      .conn.online::before {
+        background: var(--ok);
+        box-shadow: 0 0 0 3px rgba(73, 184, 125, 0.12);
+      }
+      .conn.offline {
+        color: var(--danger);
+      }
+      .conn.offline::before {
+        background: var(--danger);
+      }
+
+      .summary {
+        display: grid;
+        grid-template-columns: 1fr;
+        margin-bottom: 16px;
+        overflow: hidden;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .stat {
+        min-width: 0;
+        padding: 16px 18px;
+        border-top: 1px solid var(--border);
+      }
+      .stat:first-child {
+        border-top: 0;
+      }
+      .stat .label {
+        color: var(--text-tertiary);
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .stat .value {
+        margin-top: 6px;
+        color: var(--text-primary);
+        font-size: 22px;
+        font-weight: 680;
+        line-height: 1.15;
+        word-break: break-word;
+      }
+      .stat .context {
+        margin-top: 7px;
+        color: var(--text-tertiary);
+        font-size: 12px;
+      }
+      .stat.balance-lead {
+        padding: 20px;
+        background: linear-gradient(
+          135deg,
+          rgba(217, 154, 95, 0.16),
+          rgba(217, 154, 95, 0.07)
+        );
+      }
+      .stat.balance-lead .label {
+        color: var(--accent-hover);
+      }
+      .stat.balance-lead .value {
+        color: var(--accent-hover);
+        font-size: clamp(32px, 4.2vw, 44px);
+        letter-spacing: -0.04em;
+      }
+
+      .usage-strip {
+        grid-column: 1 / -1;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: 1fr;
+        background: var(--bg-secondary);
+        border-top: 1px solid var(--border);
+      }
+      .usage-strip > * + * {
+        border-top: 1px solid var(--border);
+      }
+      .usage-window-controls,
+      .usage-stat {
+        min-width: 0;
+        background: var(--bg-secondary);
+      }
+      .usage-window-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+      }
+      .usage-window-label {
+        margin-right: 2px;
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .usage-stat {
+        padding: 10px 14px;
+      }
+      .usage-stat .label {
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .usage-stat .value {
+        margin-top: 4px;
+        overflow: hidden;
+        color: var(--text-primary);
+        font-size: 16px;
+        font-weight: 680;
+        line-height: 1.15;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .panel {
+        overflow: hidden;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 18px;
+        border-bottom: 1px solid var(--border);
+      }
+      .panel-title {
+        min-width: 0;
+      }
+      .panel-head h2 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: -0.01em;
+      }
+      .panel-head p {
+        margin: 3px 0 0;
+        color: var(--text-tertiary);
+        font-size: 12px;
+      }
+      .panel-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .toolbar {
+        display: flex;
+        gap: 10px;
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .search-control {
+        position: relative;
+        flex: 1 1 280px;
+        min-width: 0;
+      }
+      .search-control .icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-tertiary);
+        pointer-events: none;
+      }
+      .toolbar input[type="search"],
+      .toolbar select {
+        width: 100%;
+        min-width: 0;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        outline: none;
+        transition:
+          border-color 0.16s ease,
+          background 0.16s ease,
+          box-shadow 0.16s ease;
+      }
+      .toolbar input[type="search"] {
+        padding: 10px 12px 10px 38px;
+      }
+      .toolbar select {
+        flex: 0 0 180px;
+        width: 180px;
+        padding: 10px 34px 10px 12px;
+      }
+      .toolbar input[type="search"]::placeholder {
+        color: var(--text-tertiary);
+      }
+      .toolbar input[type="search"]:hover,
+      .toolbar select:hover {
+        border-color: var(--border-hover);
+      }
+      .toolbar input[type="search"]:focus,
+      .toolbar select:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+        background: var(--bg-primary);
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 40px;
+        padding: 9px 13px;
+        white-space: nowrap;
+        background: var(--bg-elevated);
+        color: var(--text-primary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        font-weight: 600;
+        transition:
+          color 0.16s ease,
+          background 0.16s ease,
+          border-color 0.16s ease,
+          transform 0.16s ease;
+      }
+      .btn:hover:not(:disabled) {
+        background: var(--bg-hover);
+        border-color: var(--border-hover);
+      }
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      .btn:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--bg-secondary);
+      }
+      .btn.primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+      .btn.danger {
+        background: transparent;
+        border-color: rgba(223, 106, 96, 0.55);
+        color: #f08d84;
+      }
+      .btn.danger:hover:not(:disabled) {
+        background: rgba(223, 106, 96, 0.1);
+        border-color: var(--danger);
+      }
+      .btn.ghost {
+        background: transparent;
+        border-color: var(--border);
+        color: var(--text-secondary);
+      }
+      .btn.ghost:hover:not(:disabled) {
+        color: var(--text-primary);
+      }
+      .btn.small {
+        min-height: 32px;
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+
+      .grid {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 18px 18px;
+      }
+      .grid-head {
+        display: none;
+        grid-template-columns:
+          minmax(0, 1.1fr) minmax(170px, 0.85fr) minmax(190px, 1fr)
+          auto;
+        gap: 16px;
+        align-items: end;
+        padding: 0 14px 4px;
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+      .keyrow {
+        min-width: 0;
+        display: grid;
+        gap: 8px 14px;
+        padding: 10px 12px;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        transition:
+          border-color 0.16s ease,
+          background 0.16s ease;
+      }
+      .keyrow:hover {
+        background: var(--bg-elevated);
+        border-color: var(--border-hover);
+      }
+      .kr-open {
+        min-width: 0;
+        display: grid;
+        gap: 3px;
+        padding: 0;
+        text-align: left;
+        color: var(--text-primary);
+        background: transparent;
+        border: 0;
+        border-radius: 6px;
+      }
+      .kr-open:focus-visible {
+        outline-offset: 2px;
+      }
+      .kr-owner-line {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .kr-owner {
+        overflow: hidden;
+        color: var(--text-primary);
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.3;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-label {
+        overflow: hidden;
+        color: var(--text-tertiary);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-preview {
+        overflow: hidden;
+        margin-top: 2px;
+        color: var(--text-secondary);
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-budget,
+      .kr-usage {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        justify-content: center;
+      }
+      .kr-budget-head {
+        min-width: 0;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .kr-budget-cap {
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+      .kr-budget-total {
+        overflow: hidden;
+        color: var(--text-secondary);
+        font-size: 11px;
+        font-weight: 650;
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-bar {
+        width: 100%;
+        height: 6px;
+        overflow: hidden;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+      }
+      .kr-bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--accent);
+        transition: width 0.25s ease;
+      }
+      .kr-bar-fill.hot {
+        background: var(--warn);
+      }
+      .kr-bar-fill.critical {
+        background: var(--danger);
+      }
+      .kr-budget-sub {
+        overflow: hidden;
+        color: var(--text-tertiary);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-windows {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .kr-win {
+        min-height: 24px;
+        padding: 2px 8px;
+        color: var(--text-tertiary);
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .kr-win:hover {
+        color: var(--text-primary);
+        border-color: var(--border-hover);
+      }
+      .kr-win.on {
+        color: var(--accent-hover);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      .kr-usage-metrics {
+        overflow: hidden;
+        color: var(--text-secondary);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .kr-usage-metrics.unavailable {
+        color: var(--warn);
+        font-weight: 650;
+      }
+      .kr-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        align-content: start;
+      }
+      .kr-actions .btn.primary {
+        grid-column: 1 / -1;
+      }
+      .kr-actions .btn {
+        min-width: 0;
+        padding-inline: 8px;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex: 0 0 auto;
+        padding: 3px 8px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .badge.active,
+      .badge.paid {
+        color: var(--ok);
+        border-color: rgba(73, 184, 125, 0.42);
+        background: rgba(73, 184, 125, 0.08);
+      }
+      .badge.paused,
+      .badge.waiting_bank {
+        color: var(--warn);
+        border-color: rgba(212, 160, 79, 0.45);
+      }
+      .badge.debt {
+        color: var(--danger);
+        border-color: rgba(223, 106, 96, 0.45);
+        background: rgba(223, 106, 96, 0.08);
+      }
+      .badge.rejected,
+      .badge.off {
+        color: var(--text-tertiary);
+      }
+      .badge.limit {
+        color: var(--text-secondary);
+        border-color: rgba(120, 140, 160, 0.35);
+        background: rgba(120, 140, 160, 0.08);
+        text-transform: none;
+        letter-spacing: 0.02em;
+      }
+
+      .empty {
+        grid-column: 1 / -1;
+        min-width: 0;
+        padding: 48px 24px;
+        text-align: center;
+        color: var(--text-secondary);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .empty-visual {
+        width: 52px;
+        height: 52px;
+        display: grid;
+        place-items: center;
+        margin-bottom: 8px;
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 50%;
+      }
+      .empty-visual svg {
+        width: 28px;
+        height: 28px;
+      }
+      .empty h3 {
+        margin: 0;
+        color: var(--text-primary);
+        font-size: 15px;
+        font-weight: 650;
+      }
+      .empty p {
+        max-width: 420px;
+        margin: 0;
+        color: var(--text-tertiary);
+        font-size: 13px;
+      }
+      .empty .btn {
+        margin-top: 8px;
+        max-width: 100%;
+      }
+
+      dialog {
+        border: none;
+        padding: 0;
+        background: transparent;
+        color: var(--text-primary);
+        max-width: 100vw;
+        max-height: 100vh;
+      }
+      dialog::backdrop {
+        background: rgba(10, 9, 8, 0.68);
+      }
+      .sheet {
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: 14px 14px 0 0;
+        width: 100vw;
+        max-width: 100vw;
+        max-height: 88vh;
+        height: 88vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: var(--shadow);
+        margin: auto 0 0;
+      }
+      .sheet .sheet-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .sheet .sheet-head h2 {
+        margin: 0;
+        font-size: 17px;
+        flex: 1;
+      }
+      .sheet .sheet-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px;
+      }
+      .detail-usage {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .detail-usage .metric {
+        min-width: 0;
+        padding: 12px;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      .detail-usage .metric-label {
+        display: block;
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+      .detail-usage strong {
+        display: block;
+        margin-top: 5px;
+        overflow: hidden;
+        color: var(--text-primary);
+        font-size: 20px;
+        font-weight: 740;
+        line-height: 1.1;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .detail-usage strong.unavailable {
+        color: var(--warn);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .drawer {
+        position: fixed;
+        inset: auto 0 0 0;
+        width: 100vw;
+        max-width: 100vw;
+        max-height: 86vh;
+        margin: auto 0 0;
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: 14px 14px 0 0;
+        flex-direction: column;
+        box-shadow: var(--shadow);
+        transform: translateY(105%);
+        transition: transform 0.22s ease-out;
+      }
+      .drawer[open] {
+        display: flex;
+        transform: translateY(0);
+      }
+      .drawer .drawer-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+      .drawer .drawer-head h2 {
+        margin: 0;
+        font-size: 17px;
+        flex: 1;
+      }
+      .drawer .drawer-body {
+        flex: 1;
+        overflow-y: auto;
+        padding: 20px;
+      }
+
+      .modal {
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        width: min(480px, calc(100vw - 24px));
+        padding: 20px;
+      }
+      .modal h2 {
+        margin: 0 0 4px;
+        font-size: 17px;
+      }
+      .modal .desc {
+        color: var(--text-secondary);
+        font-size: 13px;
+        margin: 0 0 16px;
+      }
+      .modal form {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .field label {
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+      .field input,
+      .field select,
+      .field textarea {
+        width: 100%;
+        padding: 10px 11px;
+        outline: none;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      .field input:hover,
+      .field select:hover,
+      .field textarea:hover {
+        border-color: var(--border-hover);
+      }
+      .field input:focus,
+      .field select:focus,
+      .field textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+      }
+      .field .hint {
+        color: var(--text-tertiary);
+        font-size: 11px;
+      }
+      .modal-actions {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 4px;
+      }
+      .policy-dialog {
+        width: 100%;
+      }
+      .policy-shell {
+        width: min(1000px, calc(100vw - 32px));
+        max-height: min(780px, calc(100dvh - 32px));
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+      }
+      .policy-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+        padding: 20px 24px;
+        background: var(--bg-tertiary);
+        border-bottom: 1px solid var(--border);
+      }
+      .policy-head-copy {
+        flex: 1;
+        min-width: 0;
+      }
+      .policy-head h2 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 720;
+        letter-spacing: -0.02em;
+      }
+      .policy-head p {
+        max-width: 68ch;
+        margin: 5px 0 0;
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+      .policy-form {
+        min-height: 0;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+      }
+      .policy-body {
+        min-height: 0;
+        overflow-y: auto;
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.9fr);
+      }
+      .policy-fields {
+        min-width: 0;
+        padding: 24px;
+        background: var(--bg-secondary);
+      }
+      .policy-section {
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .policy-section + .policy-section {
+        margin-top: 22px;
+        padding-top: 22px;
+        border-top: 1px solid var(--border);
+      }
+      .policy-section legend,
+      .policy-section h3 {
+        margin: 0;
+        padding: 0;
+        color: var(--text-primary);
+        font-size: 13px;
+        font-weight: 750;
+      }
+      .policy-section-intro {
+        max-width: 64ch;
+        margin: 4px 0 12px;
+        color: var(--text-tertiary);
+        font-size: 11px;
+      }
+      .policy-field-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .policy-choice-row,
+      .policy-presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .policy-choice {
+        min-height: 40px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        color: var(--text-secondary);
+        background: var(--bg-tertiary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+        transition:
+          color 0.16s ease,
+          border-color 0.16s ease,
+          background 0.16s ease;
+      }
+      .policy-choice:hover {
+        color: var(--text-primary);
+        border-color: var(--border-hover);
+      }
+      .policy-choice:has(input:checked) {
+        color: var(--accent-hover);
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+      .policy-choice input {
+        width: auto;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+      .policy-model-entry {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .policy-model-entry input {
+        min-width: 0;
+        flex: 1;
+      }
+      .policy-models {
+        min-height: 36px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .policy-model-chip {
+        max-width: 100%;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 10px;
+        color: var(--text-primary);
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        font-size: 12px;
+      }
+      .policy-model-chip:hover {
+        border-color: var(--border-hover);
+      }
+      .policy-model-chip span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .policy-model-chip span:last-child {
+        color: var(--text-tertiary);
+        font-size: 15px;
+        line-height: 1;
+      }
+      .policy-limit {
+        min-width: 0;
+      }
+      .policy-limit > label {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .policy-presets .btn {
+        min-height: 34px;
+        padding: 6px 10px;
+      }
+      .policy-custom {
+        margin-top: 8px;
+      }
+      .policy-review {
+        min-width: 0;
+        padding: 24px;
+        background: var(--bg-tertiary);
+        border-left: 1px solid var(--border);
+      }
+      .policy-review-card {
+        position: sticky;
+        top: 0;
+      }
+      .policy-review h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 720;
+      }
+      .policy-review > .policy-review-card > p {
+        margin: 5px 0 16px;
+        color: var(--text-tertiary);
+        font-size: 11px;
+      }
+      .policy-review-list {
+        margin: 0;
+        overflow: hidden;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+      }
+      .policy-review-row {
+        display: grid;
+        grid-template-columns: 82px minmax(0, 1fr);
+        gap: 12px;
+        padding: 10px 12px;
+        border-top: 1px solid var(--border);
+      }
+      .policy-review-row:first-child {
+        border-top: 0;
+      }
+      .policy-review-row dt {
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .policy-review-row dd {
+        min-width: 0;
+        margin: 0;
+        overflow-wrap: anywhere;
+        color: var(--text-primary);
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .policy-review-row code {
+        color: var(--accent-hover);
+        font:
+          12px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .policy-review-note {
+        display: block;
+        margin-top: 3px;
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 500;
+      }
+      .policy-error {
+        margin-right: auto;
+        color: #f1aaa3;
+        font-size: 12px;
+      }
+      .policy-actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        min-height: 64px;
+        padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
+        background: var(--bg-tertiary);
+        border-top: 1px solid var(--border);
+      }
+
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .entry {
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .entry .line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .entry .kind {
+        color: var(--text-secondary);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .entry .amount {
+        color: var(--accent-hover);
+        font-weight: 700;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .entry .amount.pos {
+        color: var(--accent-hover);
+      }
+      .entry .amount.neg {
+        color: var(--danger);
+      }
+      .entry .note {
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+      .entry .when {
+        color: var(--text-tertiary);
+        font:
+          11px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .pager {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 12px;
+        color: var(--text-secondary);
+        font-size: 13px;
+      }
+
+      .kv {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .kv .item {
+        min-width: 0;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px;
+      }
+      .kv .k {
+        color: var(--text-tertiary);
+        font-size: 10px;
+        font-weight: 650;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .kv .v {
+        font-size: 14px;
+        word-break: break-all;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+      }
+      .divider {
+        border: none;
+        border-top: 1px solid var(--border);
+        margin: 16px 0;
+      }
+
+      .toasts {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        bottom: calc(12px + env(safe-area-inset-bottom));
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .toast {
+        background: var(--bg-elevated);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 10px 14px;
+        box-shadow: var(--shadow);
+        font-size: 14px;
+        animation: rise 0.18s ease-out;
+      }
+      .toast.error {
+        border-color: var(--danger);
+        color: #f1aaa3;
+      }
+      .toast.ok {
+        border-color: rgba(73, 184, 125, 0.5);
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      code.secret {
+        display: block;
+        margin: 8px 0;
+        padding: 10px;
+        word-break: break-all;
+        user-select: all;
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        font:
+          12px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .muted {
+        color: var(--text-tertiary);
+        font-size: 12px;
+      }
+
+      .btn.small[aria-pressed="true"] {
+        color: var(--accent-hover);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .chip {
+        padding: 7px 13px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        background: var(--bg-secondary);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .chip:hover {
+        color: var(--text-primary);
+        border-color: var(--border-hover);
+      }
+      .chip[aria-pressed="true"] {
+        color: var(--accent-hover);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .mode-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      @media (min-width: 720px) {
+        .summary {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+        }
+        .stat {
+          grid-column: span 1;
+          border-top: 0;
+          border-left: 1px solid var(--border);
+        }
+        .stat.balance-lead {
+          grid-column: span 3;
+          border-left: 0;
+        }
+        .usage-strip {
+          grid-template-columns: minmax(250px, 1.35fr) repeat(
+              4,
+              minmax(0, 1fr)
+            );
+        }
+        .usage-strip > * + * {
+          border-top: 0;
+          border-left: 1px solid var(--border);
+        }
+
+        .keyrow {
+          grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        }
+        .kr-open {
+          grid-column: 1;
+        }
+        .kr-budget {
+          grid-column: 2;
+        }
+        .kr-usage {
+          grid-column: 1;
+        }
+        .kr-actions {
+          grid-column: 2;
+        }
+        .sheet {
+          width: var(--sheet-w);
+          max-width: var(--sheet-w);
+          height: 100vh;
+          max-height: 100vh;
+          border-radius: 0;
+          margin: 0 0 0 auto;
+        }
+        .drawer {
+          inset: 0 0 0 auto;
+          width: var(--drawer-w);
+          max-width: var(--drawer-w);
+          height: 100vh;
+          max-height: 100vh;
+          margin: 0 0 0 auto;
+          border-radius: 0;
+          transform: translateX(105%);
+        }
+        .drawer[open] {
+          transform: translateX(0);
+        }
+        .toasts {
+          left: auto;
+          width: 360px;
+        }
+      }
+      @media (min-width: 1080px) {
+        .summary {
+          grid-template-columns: repeat(12, minmax(0, 1fr));
+        }
+        .stat.balance-lead {
+          grid-column: span 6;
+        }
+        .stat.support {
+          grid-column: span 2;
+        }
+        .grid-head {
+          display: grid;
+        }
+        .keyrow {
+          grid-template-columns:
+            minmax(0, 1.1fr) minmax(170px, 0.85fr) minmax(190px, 1fr)
+            auto;
+          align-items: center;
+        }
+        .kr-open,
+        .kr-budget,
+        .kr-usage,
+        .kr-actions {
+          grid-column: auto;
+        }
+      }
+      @media (max-width: 820px) {
+        .policy-body {
+          grid-template-columns: 1fr;
+        }
+        .policy-review {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+        }
+        .policy-review-card {
+          position: static;
+        }
+      }
+      @media (max-width: 719px) {
+        .container {
+          padding: 20px 16px calc(40px + env(safe-area-inset-bottom));
+        }
+        .summary {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          margin-bottom: 12px;
+        }
+        .stat {
+          padding: 12px 14px;
+          border-top: 1px solid var(--border);
+          border-left: 1px solid var(--border);
+        }
+        .stat:nth-child(odd) {
+          border-left: 0;
+        }
+        .stat:nth-child(-n + 2) {
+          border-top: 0;
+        }
+        .stat .value {
+          margin-top: 4px;
+          font-size: 18px;
+        }
+        .stat .context {
+          display: none;
+        }
+        .stat.balance-lead {
+          padding: 12px 14px;
+        }
+        .stat.balance-lead .value {
+          font-size: clamp(22px, 7vw, 30px);
+        }
+        .usage-strip {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .usage-strip > * + * {
+          border-top: 1px solid var(--border);
+          border-left: 0;
+        }
+        .usage-window-controls {
+          grid-column: 1 / -1;
+          padding: 10px 12px;
+        }
+        .usage-window-label {
+          flex: 1 0 100%;
+        }
+        .usage-window-controls .btn {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .usage-stat {
+          padding: 10px 12px;
+        }
+        .usage-stat .value {
+          font-size: 16px;
+        }
+        .btn.small {
+          min-height: 44px;
+          padding: 8px 12px;
+        }
+        .page-head {
+          align-items: flex-start;
+          gap: 16px;
+          margin-bottom: 16px;
+          padding-bottom: 20px;
+        }
+        .page-head .btn {
+          min-width: 40px;
+          padding-inline: 10px;
+        }
+        .page-head .btn-label {
+          display: none;
+        }
+        .panel-head {
+          flex-direction: column;
+          gap: 16px;
+          padding: 16px;
+        }
+        .panel-actions {
+          width: 100%;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .panel-actions .btn {
+          min-width: 0;
+          padding-inline: 8px;
+        }
+        .toolbar {
+          flex-direction: column;
+          padding: 14px 16px;
+        }
+        .toolbar select {
+          flex-basis: auto;
+          width: 100%;
+        }
+        .grid {
+          padding: 16px;
+        }
+        .kv {
+          grid-template-columns: 1fr;
+        }
+        .detail-usage {
+          grid-template-columns: 1fr;
+        }
+        .policy-dialog {
+          width: 100vw;
+          height: 100dvh;
+          max-width: 100vw;
+          max-height: 100dvh;
+          margin: 0;
+        }
+        .policy-shell {
+          width: 100vw;
+          height: 100dvh;
+          max-height: 100dvh;
+          border: 0;
+          border-radius: 0;
+        }
+        .policy-head,
+        .policy-fields,
+        .policy-review {
+          padding: 16px;
+        }
+        .policy-head {
+          position: sticky;
+          top: 0;
+          z-index: 3;
+        }
+        .policy-body {
+          display: block;
+        }
+        .policy-field-grid {
+          grid-template-columns: 1fr;
+        }
+        .policy-choice-row {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .policy-choice {
+          min-width: 0;
+        }
+        .policy-actions {
+          min-height: 68px;
+          flex-wrap: wrap;
+          padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+        }
+        .policy-actions .btn {
+          flex: 1 1 120px;
+        }
+        .policy-error {
+          width: 100%;
+        }
+      }
+      @media (max-width: 419px) {
+        .page-head h1 {
+          font-size: 28px;
+        }
+        .page-head .subtitle {
+          font-size: 13px;
+        }
+        .stat.balance-lead {
+          padding: 12px;
+        }
+        .stat {
+          padding: 10px 12px;
+        }
+        .panel-actions .btn {
+          gap: 5px;
+          font-size: 12px;
+        }
+        .policy-choice-row {
+          grid-template-columns: 1fr;
+        }
+        .policy-review-row {
+          grid-template-columns: 72px minmax(0, 1fr);
+        }
+        .empty {
+          padding: 40px 16px;
+        }
+      }
+      /* Final wallet dashboard topology: separate cards, compact task path. */
+      body {
+        background:
+          radial-gradient(
+            circle at 18% -10%,
+            rgba(217, 154, 95, 0.09),
+            transparent 34%
+          ),
+          radial-gradient(
+            circle at 82% 0%,
+            rgba(88, 189, 134, 0.055),
+            transparent 30%
+          ),
+          var(--bg-primary);
+      }
+      .container {
+        max-width: 1320px;
+        padding-top: 28px;
+      }
+      .page-head {
+        margin-bottom: 16px;
+        padding-bottom: 16px;
+      }
+      .page-head h1 {
+        font-size: clamp(30px, 3vw, 42px);
+      }
+      .summary {
+        gap: 10px;
+        overflow: visible;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        margin-bottom: 12px;
+      }
+      .stat,
+      .stat:first-child {
+        border: 1px solid rgba(83, 96, 107, 0.56);
+        border-radius: 14px;
+        background: linear-gradient(
+          180deg,
+          rgba(35, 40, 45, 0.92),
+          rgba(24, 28, 32, 0.92)
+        );
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+      }
+      .stat.balance-lead {
+        background:
+          linear-gradient(
+            135deg,
+            rgba(217, 154, 95, 0.24),
+            rgba(217, 154, 95, 0.08)
+          ),
+          linear-gradient(
+            180deg,
+            rgba(35, 40, 45, 0.96),
+            rgba(24, 28, 32, 0.96)
+          );
+      }
+      .stat.balance-lead .value {
+        font-size: clamp(34px, 4vw, 48px);
+      }
+      .usage-strip {
+        border: 1px solid rgba(83, 96, 107, 0.56);
+        border-radius: 14px;
+        overflow: hidden;
+        background: rgba(16, 19, 22, 0.72);
+      }
+      .usage-window-controls,
+      .usage-stat {
+        background: transparent;
+      }
+      .panel {
+        background: rgba(27, 31, 35, 0.78);
+        border-color: rgba(83, 96, 107, 0.62);
+        box-shadow: 0 18px 50px rgba(4, 7, 9, 0.24);
+      }
+      .panel-head {
+        background: linear-gradient(
+          180deg,
+          rgba(35, 40, 45, 0.64),
+          rgba(27, 31, 35, 0.28)
+        );
+      }
+      .toolbar {
+        background: rgba(16, 19, 22, 0.38);
+      }
+      .empty {
+        min-height: 150px;
+        padding: 34px 20px;
+      }
+      @media (max-width: 719px) {
+        .container {
+          padding-top: 18px;
+        }
+        .summary {
+          gap: 8px;
+        }
+        .stat,
+        .stat:first-child,
+        .usage-strip {
+          border: 1px solid rgba(83, 96, 107, 0.56);
+          border-radius: 12px;
+        }
+        .stat.balance-lead {
+          grid-column: 1 / -1;
+        }
+        .panel-head {
+          align-items: stretch;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <header class="page-head">
+        <div class="page-head-copy">
+          <h1>Ví proxy key</h1>
+          <p class="subtitle">
+            Theo dõi số dư, tỷ giá, hoạt động sổ giao dịch và trạng thái thanh
+            toán trong một màn hình.
+          </p>
+          <div class="status-line">
+            <span class="status-label">API quản trị</span>
+            <span class="conn" id="conn">đang kết nối</span>
+          </div>
+        </div>
+        <button
+          class="btn ghost"
+          id="btnRefresh"
+          type="button"
+          aria-label="Tải lại dữ liệu ví"
+        >
+          <svg
+            class="icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M19.2 8.2A8 8 0 0 0 5.4 6.4L3.8 8.2" />
+            <path d="M3.8 4.8v3.4h3.4" />
+            <path d="M4.8 15.8a8 8 0 0 0 13.8 1.8l1.6-1.8" />
+            <path d="M20.2 19.2v-3.4h-3.4" />
+          </svg>
+          <span class="btn-label">Tải lại</span>
+        </button>
+      </header>
+
+      <section class="summary" aria-label="Tổng quan ví">
+        <div class="stat balance-lead">
+          <div class="label">Tổng hạn mức</div>
+          <div class="value" id="statBalance">—</div>
+          <div class="context">Khả dụng trên toàn bộ key đang quản lý</div>
+        </div>
+        <div class="stat support">
+          <div class="label">Khóa đang hoạt động</div>
+          <div class="value" id="statKeys">—</div>
+          <div class="context">Đang bật / tổng</div>
+        </div>
+        <div class="stat support">
+          <div class="label">Thanh toán chờ xử lý</div>
+          <div class="value" id="statPayments">—</div>
+          <div class="context">Đang chờ xử lý</div>
+        </div>
+        <div class="stat support">
+          <div class="label">Tỷ giá</div>
+          <div class="value" id="statRate">—</div>
+          <div class="context" id="statRateCtx">VND mỗi token</div>
+        </div>
+        <div class="usage-strip" role="group" aria-label="Tổng sử dụng token">
+          <div
+            class="usage-window-controls"
+            role="group"
+            aria-label="Khoảng thống kê"
+          >
+            <span class="usage-window-label">Khoảng</span>
+            <button
+              class="btn small"
+              type="button"
+              data-action="usage-window"
+              data-window="all"
+              aria-pressed="false"
+            >
+              Tất cả
+            </button>
+            <button
+              class="btn small"
+              type="button"
+              data-action="usage-window"
+              data-window="1d"
+              aria-pressed="false"
+            >
+              1d
+            </button>
+            <button
+              class="btn small"
+              type="button"
+              data-action="usage-window"
+              data-window="3d"
+              aria-pressed="false"
+            >
+              3d
+            </button>
+            <button
+              class="btn small"
+              type="button"
+              data-action="usage-window"
+              data-window="7d"
+              aria-pressed="false"
+            >
+              7d
+            </button>
+            <button
+              class="btn small"
+              type="button"
+              data-action="usage-window"
+              data-window="30d"
+              aria-pressed="false"
+            >
+              30d
+            </button>
+          </div>
+          <div class="usage-stat">
+            <div class="label">Token đã dùng</div>
+            <div class="value" id="statTokensUsed">—</div>
+          </div>
+          <div class="usage-stat">
+            <div class="label">Token còn lại</div>
+            <div class="value" id="statTokensRemaining">—</div>
+          </div>
+          <div class="usage-stat">
+            <div class="label">Yêu cầu</div>
+            <div class="value" id="statRequests">—</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="panelTitle">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h2 id="panelTitle">Quản lý khóa</h2>
+            <p>
+              Tìm chính sách hoặc mở key để chỉnh hạn mức, quyền truy cập và
+              lịch sử giao dịch.
+            </p>
+          </div>
+          <div class="panel-actions" aria-label="Thao tác ví">
+            <button class="btn primary" id="btnCreateKey" type="button">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              Tạo key
+            </button>
+            <button class="btn" id="btnRate" type="button">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M5 8h12" />
+                <path d="m14 5 3 3-3 3" />
+                <path d="M19 16H7" />
+                <path d="m10 19-3-3 3-3" />
+              </svg>
+              Tỷ giá
+            </button>
+            <button class="btn" id="btnLedger" type="button">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M6 4.5h11.5A1.5 1.5 0 0 1 19 6v13.5H7.5A2.5 2.5 0 0 1 5 17V6.5a2 2 0 0 1 1-2Z"
+                />
+                <path d="M8.5 8h7" />
+                <path d="M8.5 11.5h5" />
+                <path d="M5 17h14" />
+              </svg>
+              Sổ giao dịch
+            </button>
+            <button class="btn" id="btnPayments" type="button">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+                <path d="M3.5 9.5h17" />
+                <path d="M7.5 14.5h3" />
+              </svg>
+              Thanh toán
+            </button>
+            <button class="btn" id="btnImageLimits" type="button">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+                <circle cx="9" cy="10" r="1.5" />
+                <path d="m5.5 17 4-4 3 3 2-2 4 3" />
+              </svg>
+              Giới hạn ảnh
+            </button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label class="search-control">
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+            >
+              <circle cx="10.5" cy="10.5" r="5.5" />
+              <path d="m15 15 4.5 4.5" />
+            </svg>
+            <input
+              type="search"
+              id="search"
+              placeholder="Tìm key, nhãn, ghi chú…"
+              aria-label="Tìm chính sách khóa"
+            />
+          </label>
+          <select id="statusFilter" aria-label="Lọc theo trạng thái">
+            <option value="">Tất cả trạng thái</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="paused">Tạm dừng</option>
+            <option value="debt">Nợ</option>
+          </select>
+        </div>
+        <div class="grid" id="grid" aria-label="Chính sách khóa"></div>
+        <div class="pager" id="policyPager">
+          <button class="btn small" id="policyPrev" type="button">Trước</button>
+          <span id="policyPage">1</span>
+          <button class="btn small" id="policyNext" type="button">Sau</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- detail sheet -->
+    <dialog id="detailDialog" class="sheet-wrap" aria-labelledby="detailTitle">
+      <div class="sheet">
+        <div class="sheet-head">
+          <h2 id="detailTitle">Chính sách khóa</h2>
+          <button class="btn small" data-close="detailDialog" type="button">
+            Đóng
+          </button>
+        </div>
+        <div class="sheet-body" id="detailBody"></div>
+      </div>
+    </dialog>
+
+    <!-- add / subtract modal -->
+    <dialog id="adjustDialog" aria-labelledby="adjustTitle">
+      <div class="modal">
+        <h2 id="adjustTitle">Điều chỉnh hạn mức</h2>
+        <p class="desc" id="adjustDesc"></p>
+        <form id="adjustForm">
+          <div class="field">
+            <label id="adjustModeLabel">Cách áp dụng</label>
+            <div
+              class="mode-row"
+              role="group"
+              aria-labelledby="adjustModeLabel"
+            >
+              <button
+                class="btn small"
+                type="button"
+                data-action="adjust-mode"
+                data-mode="credit"
+                aria-pressed="true"
+              >
+                Cộng ngay
+              </button>
+              <button
+                class="btn small"
+                type="button"
+                data-action="adjust-mode"
+                data-mode="bank"
+                aria-pressed="false"
+              >
+                Chuyển khoản ngân hàng
+              </button>
+            </div>
+            <span class="hint" id="adjustModeHint"
+              >Cộng ngay cập nhật hạn mức lập tức. Chuyển khoản ngân hàng tạo
+              mục chờ chuyển khoản; hạn mức được cộng khi đánh dấu đã thanh
+              toán.</span
+            >
+          </div>
+          <div class="field">
+            <label for="adjustTokens">Số token</label>
+            <input
+              type="text"
+              id="adjustTokens"
+              placeholder="vd: 1.000.000 hoặc -10.000.000"
+              inputmode="numeric"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <span class="hint"
+              >Số dương tăng token, số âm giảm token. Bấm chip để cộng thêm vào
+              ô số.</span
+            >
+          </div>
+          <div class="field">
+            <label id="adjustChipsLabel">Cộng thêm token</label>
+            <div
+              class="chips"
+              id="adjustChips"
+              role="group"
+              aria-labelledby="adjustChipsLabel"
+            >
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="10000000"
+                aria-label="Cộng thêm 10 triệu token"
+              >
+                +10m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="30000000"
+                aria-label="Cộng thêm 30 triệu token"
+              >
+                +30m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="50000000"
+                aria-label="Cộng thêm 50 triệu token"
+              >
+                +50m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="100000000"
+                aria-label="Cộng thêm 100 triệu token"
+              >
+                +100m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="200000000"
+                aria-label="Cộng thêm 200 triệu token"
+              >
+                +200m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="300000000"
+                aria-label="Cộng thêm 300 triệu token"
+              >
+                +300m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="500000000"
+                aria-label="Cộng thêm 500 triệu token"
+              >
+                +500m
+              </button>
+              <button
+                class="chip"
+                type="button"
+                data-action="token-chip"
+                data-tokens="1000000000"
+                aria-label="Cộng thêm 1 tỷ token"
+              >
+                +1b
+              </button>
+            </div>
+            <span class="hint" id="adjustChipsHint"
+              >Gói được tính theo tỷ giá đang dùng.</span
+            >
+          </div>
+          <div class="field">
+            <label for="adjustNote">Ghi chú</label>
+            <input
+              type="text"
+              id="adjustNote"
+              maxlength="200"
+              placeholder="lý do tùy chọn"
+            />
+          </div>
+          <div class="modal-actions">
+            <button class="btn" data-close="adjustDialog" type="button">
+              Hủy
+            </button>
+            <button class="btn primary" id="adjustSubmit" type="submit">
+              Áp dụng
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- rate modal -->
+    <dialog id="rateDialog" aria-labelledby="rateTitle">
+      <div class="modal">
+        <h2 id="rateTitle">Tỷ giá token</h2>
+        <p class="desc">Tỷ giá này áp dụng cho các giao dịch phát sinh sau.</p>
+        <form id="rateForm">
+          <div class="field">
+            <label for="rateValue">VND cho 100 triệu token</label>
+            <input
+              type="number"
+              id="rateValue"
+              step="any"
+              min="0"
+              inputmode="numeric"
+              placeholder="vd: 60000"
+            />
+            <span class="hint">Tỷ giá = VND / 100,000,000 token.</span>
+          </div>
+          <div class="field">
+            <label for="rateNote">Ghi chú</label>
+            <input
+              type="text"
+              id="rateNote"
+              maxlength="200"
+              placeholder="tùy chọn"
+            />
+          </div>
+          <div class="muted" id="rateMeta"></div>
+          <div class="modal-actions">
+            <button class="btn" data-close="rateDialog" type="button">
+              Hủy
+            </button>
+            <button class="btn primary" id="rateSubmit" type="submit">
+              Lưu tỷ giá
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- create / edit key policy dialog -->
+    <dialog
+      id="keyPolicyDialog"
+      class="policy-dialog"
+      aria-labelledby="keyPolicyTitle"
+      aria-describedby="keyPolicyDesc"
+    >
+      <div class="policy-shell">
+        <div class="policy-head">
+          <div class="policy-head-copy">
+            <h2 id="keyPolicyTitle">Tạo chính sách khóa</h2>
+            <p id="keyPolicyDesc">
+              Thiết lập chủ sở hữu, quyền truy cập mô hình và giới hạn tải. Mã
+              bí mật tạo ra hiện ở cửa sổ tiếp theo; quản trị viên có thể sao
+              chép lại key sau này.
+            </p>
+          </div>
+          <button class="btn small" data-close="keyPolicyDialog" type="button">
+            Đóng
+          </button>
+        </div>
+        <form id="keyPolicyForm" class="policy-form" novalidate>
+          <div class="policy-body">
+            <div class="policy-fields">
+              <fieldset class="policy-section">
+                <legend>Định danh</legend>
+                <p class="policy-section-intro">
+                  Gán rõ trách nhiệm trước khi key này được dùng.
+                </p>
+                <div class="policy-field-grid">
+                  <div class="field">
+                    <label for="policyOwner">Chủ sở hữu</label>
+                    <input
+                      id="policyOwner"
+                      name="owner"
+                      type="text"
+                      maxlength="120"
+                      autocomplete="off"
+                      placeholder="Ai chịu trách nhiệm key này?"
+                      required
+                    />
+                    <span class="hint"
+                      >Bắt buộc. Dùng tên cá nhân, nhóm hoặc dịch vụ.</span
+                    >
+                  </div>
+                  <div class="field">
+                    <label for="policyName"
+                      >Nhãn khóa <span class="muted">(tùy chọn)</span></label
+                    >
+                    <input
+                      id="policyName"
+                      name="name"
+                      type="text"
+                      maxlength="120"
+                      autocomplete="off"
+                      placeholder="vd: Mobile production"
+                    />
+                    <span class="hint">Nhãn ngắn để tìm key sau này.</span>
+                  </div>
+                </div>
+                <div class="field" id="policyInitialTokenSection">
+                  <label for="policyInitialTokens">Token khởi tạo</label>
+                  <input
+                    id="policyInitialTokens"
+                    name="tokens"
+                    type="number"
+                    min="1"
+                    step="1000000"
+                    inputmode="numeric"
+                    value="100000000"
+                    required
+                  />
+                  <span class="hint"
+                    >Bắt buộc. Ghi thành top-up đầu tiên khi tạo key.</span
+                  >
+                  <div class="chips" aria-label="Chọn nhanh token khởi tạo">
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="10000000"
+                    >
+                      10m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="30000000"
+                    >
+                      30m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="50000000"
+                    >
+                      50m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="100000000"
+                    >
+                      100m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="200000000"
+                    >
+                      200m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="300000000"
+                    >
+                      300m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="500000000"
+                    >
+                      500m
+                    </button>
+                    <button
+                      class="chip"
+                      type="button"
+                      data-action="create-token-preset"
+                      data-tokens="1000000000"
+                    >
+                      1 tỷ
+                    </button>
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset class="policy-section" id="policyStatusSection" hidden>
+                <legend>Trạng thái</legend>
+                <p class="policy-section-intro">
+                  Key tạm dừng vẫn hiển thị nhưng không được phép gửi yêu cầu.
+                </p>
+                <div class="policy-choice-row">
+                  <label class="policy-choice">
+                    <input
+                      id="policyEnabledActive"
+                      name="policyEnabled"
+                      type="radio"
+                      value="true"
+                    />
+                    Đang hoạt động
+                  </label>
+                  <label class="policy-choice">
+                    <input
+                      id="policyEnabledPaused"
+                      name="policyEnabled"
+                      type="radio"
+                      value="false"
+                    />
+                    Tạm dừng
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset class="policy-section">
+                <legend>Quyền truy cập mô hình</legend>
+                <p class="policy-section-intro">
+                  Cho phép mọi mô hình được định tuyến hoặc dùng danh sách cho
+                  phép rõ ràng.
+                </p>
+                <div class="policy-choice-row">
+                  <label class="policy-choice">
+                    <input
+                      id="policyScopeAll"
+                      name="policyScope"
+                      type="radio"
+                      value="all"
+                      checked
+                    />
+                    Tất cả mô hình
+                  </label>
+                  <label class="policy-choice">
+                    <input
+                      id="policyScopeSelected"
+                      name="policyScope"
+                      type="radio"
+                      value="selected"
+                    />
+                    Mô hình đã chọn
+                  </label>
+                </div>
+                <div id="policyModelsPicker" hidden>
+                  <div class="policy-model-entry">
+                    <input
+                      id="policyModelsInput"
+                      type="text"
+                      maxlength="120"
+                      autocomplete="off"
+                      placeholder="Nhập một ID mô hình"
+                      aria-label="ID mô hình"
+                    />
+                    <button class="btn" id="policyModelsAdd" type="button">
+                      Thêm
+                    </button>
+                  </div>
+                  <span class="hint"
+                    >Nhấn Enter hoặc dấu phẩy để thêm. Bấm chip để xóa.</span
+                  >
+                  <div
+                    class="policy-models"
+                    id="policyModels"
+                    aria-live="polite"
+                  ></div>
+                </div>
+              </fieldset>
+
+              <fieldset class="policy-section" id="policyImageLimitsSection">
+                <legend>
+                  Giới hạn tạo ảnh <span class="muted">(tùy chọn)</span>
+                </legend>
+                <p class="policy-section-intro">
+                  Giới hạn riêng cho key này. Để trống là theo giới hạn toàn hệ
+                  thống; nhập 0 để tắt một giới hạn riêng.
+                </p>
+                <div class="policy-field-grid">
+                  <div class="field">
+                    <label for="policyImageMinute">Ảnh mỗi phút</label>
+                    <input
+                      id="policyImageMinute"
+                      name="imagePerMinute"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="Theo hệ thống"
+                    />
+                    <span class="hint"
+                      >Số ảnh tối đa mỗi phút cho key này.</span
+                    >
+                  </div>
+                  <div class="field">
+                    <label for="policyImageDay">Ảnh mỗi ngày</label>
+                    <input
+                      id="policyImageDay"
+                      name="imagePerDay"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="Theo hệ thống"
+                    />
+                    <span class="hint"
+                      >Số ảnh tối đa mỗi ngày cho key này.</span
+                    >
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+
+            <aside class="policy-review" aria-labelledby="policyReviewTitle">
+              <div class="policy-review-card">
+                <h3 id="policyReviewTitle">Kiểm tra trước khi lưu</h3>
+                <p>
+                  Xác nhận chủ sở hữu, token khởi tạo và quyền truy cập. Màn
+                  hình này không lưu secret.
+                </p>
+                <dl class="policy-review-list">
+                  <div class="policy-review-row">
+                    <dt>Chủ sở hữu</dt>
+                    <dd id="policyReviewOwner">Bắt buộc</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Nhãn</dt>
+                    <dd id="policyReviewName">Chưa có nhãn</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Trạng thái</dt>
+                    <dd id="policyReviewStatus">Đang hoạt động</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Mô hình</dt>
+                    <dd id="policyReviewModels">Tất cả mô hình</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Token khởi tạo</dt>
+                    <dd id="policyReviewTokenGrant">100 triệu token</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Giới hạn ảnh</dt>
+                    <dd id="policyReviewImage">Theo toàn hệ thống</dd>
+                  </div>
+                  <div class="policy-review-row">
+                    <dt>Mã bí mật đầu ra</dt>
+                    <dd>
+                      <code>qrouter_sk_••••</code>
+                      <span id="policyReviewFormatNote"
+                        >Bản xem trước · mã bí mật đầy đủ hiện ở cửa sổ tiếp
+                        theo; quản trị viên có thể sao chép lại key sau
+                        này.</span
+                      >
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </aside>
+          </div>
+          <div class="policy-actions">
+            <div
+              class="policy-error"
+              id="keyPolicyError"
+              role="alert"
+              aria-live="assertive"
+              hidden
+            ></div>
+            <button class="btn" data-close="keyPolicyDialog" type="button">
+              Hủy
+            </button>
+            <button class="btn primary" id="keyPolicySubmit" type="submit">
+              Tạo key
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- ledger drawer -->
+    <dialog class="drawer" id="ledgerDrawer" aria-labelledby="ledgerTitle">
+      <div class="drawer-head">
+        <h2 id="ledgerTitle">Sổ giao dịch</h2>
+        <button class="btn small" id="ledgerClose" type="button">Đóng</button>
+      </div>
+      <div class="drawer-body">
+        <div class="field" style="margin-bottom: 10px">
+          <select id="ledgerKeyFilter" aria-label="Lọc sổ giao dịch theo key">
+            <option value="">Tất cả key</option>
+          </select>
+        </div>
+        <div class="list" id="ledgerList"></div>
+        <div class="pager">
+          <button class="btn small" id="ledgerPrev" type="button">Trước</button>
+          <span id="ledgerPage">1</span>
+          <button class="btn small" id="ledgerNext" type="button">Sau</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- payments drawer -->
+    <dialog class="drawer" id="paymentsDrawer" aria-labelledby="paymentsTitle">
+      <div class="drawer-head">
+        <h2 id="paymentsTitle">Thanh toán</h2>
+        <button class="btn small" id="paymentsNew" type="button">
+          Thanh toán mới
+        </button>
+        <button class="btn small" id="paymentsClose" type="button">Đóng</button>
+      </div>
+      <div class="drawer-body">
+        <div class="list" id="paymentsList"></div>
+        <div class="pager" id="paymentsPager">
+          <button class="btn small" id="paymentsPrev" type="button">
+            Trước
+          </button>
+          <span id="paymentsPage">1</span>
+          <button class="btn small" id="paymentsNext" type="button">Sau</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- payment modal -->
+    <dialog id="paymentDialog" aria-labelledby="paymentTitle">
+      <div class="modal">
+        <h2 id="paymentTitle">Ghi nhận thanh toán</h2>
+        <p class="desc">
+          Tạo thanh toán chờ chuyển khoản; hạn mức được cộng khi đánh dấu đã
+          thanh toán.
+        </p>
+        <form id="paymentForm">
+          <div class="field">
+            <label for="paymentKey">Khóa</label>
+            <select id="paymentKey" required></select>
+          </div>
+          <div class="field">
+            <label for="paymentAmount">Số tiền</label>
+            <input
+              type="number"
+              id="paymentAmount"
+              step="any"
+              min="0"
+              required
+              inputmode="decimal"
+            />
+          </div>
+          <div class="field">
+            <label for="paymentMethod">Phương thức / lý do</label>
+            <input
+              type="text"
+              id="paymentMethod"
+              maxlength="60"
+              placeholder="vd: chuyển khoản ngân hàng"
+            />
+          </div>
+          <div class="field">
+            <label for="paymentNote">Ghi chú / bằng chứng</label>
+            <input
+              type="text"
+              id="paymentNote"
+              maxlength="200"
+              placeholder="tùy chọn"
+            />
+          </div>
+          <div class="modal-actions">
+            <button class="btn" data-close="paymentDialog" type="button">
+              Hủy
+            </button>
+            <button class="btn primary" id="paymentSubmit" type="submit">
+              Tạo
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- image limits modal -->
+    <dialog id="imageLimitsDialog" aria-labelledby="imageLimitsTitle">
+      <div class="modal">
+        <h2 id="imageLimitsTitle">Giới hạn tạo ảnh</h2>
+        <p class="desc">
+          Giới hạn an toàn áp dụng toàn hệ thống. Nhập 0 để tắt một giới hạn.
+        </p>
+        <form id="imageLimitsForm">
+          <div class="field">
+            <label for="imageLimitMinute">Ảnh mỗi phút</label>
+            <input
+              type="number"
+              id="imageLimitMinute"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="imageLimitDay">Ảnh mỗi ngày</label>
+            <input
+              type="number"
+              id="imageLimitDay"
+              min="0"
+              step="1"
+              inputmode="numeric"
+              required
+            />
+          </div>
+          <span class="muted" id="imageLimitsStatus" role="status"></span>
+          <div class="modal-actions">
+            <button class="btn" data-close="imageLimitsDialog" type="button">
+              Hủy
+            </button>
+            <button class="btn primary" id="imageLimitsSubmit" type="submit">
+              Lưu giới hạn
+            </button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- reissue result modal -->
+    <dialog id="reissueDialog" aria-labelledby="reissueTitle">
+      <div class="modal">
+        <h2 id="reissueTitle">Mã bí mật của khóa</h2>
+        <p class="desc" id="reissueDesc">
+          Sao chép mã bí mật vừa tạo và lưu ở nơi an toàn; quản trị viên có thể
+          sao chép lại key này.
+        </p>
+        <code class="secret" id="reissueSecret"></code>
+        <p class="muted" id="reissueNote">
+          Bản xem trước khóa (qrouter_sk_…) chỉ để nhận diện — không phải API
+          key, không dùng được cho yêu cầu. Chỉ mã bí mật đầy đủ ở trên mới dùng
+          được, hãy sao chép và lưu ở nơi an toàn.
+        </p>
+        <div class="modal-actions">
+          <button class="btn primary" id="reissueCopy" type="button">
+            Sao chép
+          </button>
+          <button class="btn" data-close="reissueDialog" type="button">
+            Xong
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <script>
+      "use strict";
+
+      /* ------------------------------------------------------------------ *
+       * Endpoint map — the panel talks only to the /v0/management API and
+       * follows the backend contract exactly:
+       *   GET  /v0/management/key-policies -> {keys:[{id,owner,name,enabled,preview,
+       *        models,balance,available,status,token_budget,token_available,
+       *        token_used,debt,created_at,updated_at}], rate:{…}}
+       *   POST /v0/management/key-policies {owner,name,models,tokens,image_limits} -> {key, secret}
+       *   POST /v0/management/key-policies/:id/copy
+       *        -> {available:true, secret} (Cache-Control: no-store)
+       *        | {available:false, requires_reissue:true}
+       *        legacy keys without stored ciphertext never return the old
+       *        secret; they must be reissued (old key invalidated) first
+       *   PATCH /v0/management/key-policies/:id {owner,name,enabled,models,image_limits} -> {key}
+       *   GET  /v0/management/image-limits -> {image_limits:{per_minute,per_day}}
+       *   PUT  /v0/management/image-limits {per_minute,per_day}
+       *   GET  /v0/management/rate -> {rate:{per_token,version,created_at}}
+       *   POST /v0/management/rate {per_token,note}
+       *   POST /v0/management/key-policies/:id/adjust
+       *        {kind:"add"|"subtract"|"pending",amount,tokens,vnd,reason,note,idempotency_key}
+       *        add/pending take exactly one of amount, tokens, or vnd
+       *   POST /v0/management/payments
+       *        {key_id,amount,reason,note,idempotency_key}
+       *   GET  /v0/management/payments -> one logical row per payment;
+       *        resolved rows carry resolution_status/resolved_at and are non-actionable
+       *   GET  /v0/management/usage/summary
+       *        ?key_id=&window=all|today|1d|3d|7d|30d -> {summary} or {summaries:[…]}
+       *        (fields are PascalCase: TotalVNDSpend, TotalVNDCredits, PendingBank, Debt)
+       * ------------------------------------------------------------------ */
+      const API = {
+        listKeyPolicies: "/v0/management/key-policies", // GET  -> {keys:[...], rate:{...}}
+        createKeyPolicy: "/v0/management/key-policies", // POST {owner,name,models,tokens,image_limits} -> {key, secret}
+        updateKeyPolicy: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}`, // PATCH {owner,name,enabled,models,image_limits}
+        adjustBalance: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}/adjust`, // POST {kind,amount,reason,note,idempotency_key}
+        reissueKey: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}/reissue`, // POST -> {secret,…}
+        copyKey: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}/copy`, // POST -> {available:true,secret} | {available:false,requires_reissue:true}
+        pauseKey: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}/pause`, // POST
+        resumeKey: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}/resume`, // POST
+        deleteKey: (id) =>
+          `/v0/management/key-policies/${encodeURIComponent(id)}`, // DELETE
+        rollbackEntry: (id) =>
+          `/v0/management/ledger/${encodeURIComponent(id)}/rollback`, // POST {key_id,note,idempotency_key}
+        listLedger: "/v0/management/ledger", // GET ?key_id=&limit=&offset= -> {entries|data:[…], total}
+        listPayments: "/v0/management/payments", // GET -> {payments|data:[…]}
+        createPayment: "/v0/management/payments", // POST {key_id,amount,reason,note,idempotency_key}
+        setPaymentStatus: (id) =>
+          `/v0/management/payments/${encodeURIComponent(id)}/status`, // POST {key_id,status,idempotency_key}
+        getRate: "/v0/management/rate", // GET -> {rate:{per_token,version,created_at}}
+        setRate: "/v0/management/rate", // POST {per_token,note}
+        imageLimits: "/v0/management/image-limits", // GET/PUT {image_limits:{per_minute,per_day}}
+        usageSummary: "/v0/management/usage/summary", // GET ?key_id=&window= -> {summary|summaries}
+      };
+
+      const $ = (sel) => document.querySelector(sel);
+      function newIdem() {
+        return globalThis.crypto && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      }
+
+      const reissuingKeyIds = new Set();
+      const copyingKeyIds = new Set();
+
+      const state = {
+        policies: [],
+        policiesFailed: false,
+        policyPage: 1,
+        policyLimit: 100,
+        policyTotal: 0,
+        ledger: [],
+        ledgerTotal: 0,
+        ledgerPage: 1,
+        ledgerLimit: 50,
+        ledgerKeyFilter: "",
+        payments: [],
+        paymentPage: 1,
+        paymentLimit: 100,
+        paymentTotal: 0,
+        rate: null,
+        selected: null,
+        window: "all",
+        usage: null,
+        usageByKey: null,
+        usageStatus: "loading",
+        adjustMode: "credit",
+        rowWindows: {},
+        keyUsage: {},
+        keyUsageFailed: {},
+        policyEditorId: "",
+        policyReturnFocus: null,
+        policyModels: [],
+        policyInitialTokens: 100000000,
+      };
+
+      function visiblePolicyIds() {
+        return new Set(state.policies.map((p) => p.id).filter(Boolean));
+      }
+
+      /* ---------------- fetch helpers ---------------- */
+
+      async function api(path, opts = {}) {
+        const key = String(window.__CPA_MANAGEMENT_KEY__ || "").trim();
+        const headers = {
+          "Content-Type": "application/json",
+          ...(opts.headers || {}),
+        };
+        if (key && !headers.Authorization)
+          headers.Authorization = `Bearer ${key}`;
+        const res = await fetch(path, {
+          method: opts.method || "GET",
+          headers,
+          body: opts.body ? JSON.stringify(opts.body) : undefined,
+          cache: opts.cache,
+        });
+        let data = null;
+        const text = await res.text();
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch {
+            data = text;
+          }
+        }
+        if (!res.ok) {
+          const msg =
+            (data && (data.error || data.message)) || `HTTP ${res.status}`;
+          throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+        }
+        return data;
+      }
+
+      function pagedPath(base, page, limit) {
+        const params = new URLSearchParams({
+          limit: String(limit),
+          offset: String(Math.max(0, page - 1) * limit),
+        });
+        return `${base}?${params.toString()}`;
+      }
+
+      /* Defensive list extraction: accept {data:[…]}, {keys:[…]}, {entries:[…]},
+       * {payments:[…]}, {items:[…]}, {ledger:[…]} or a bare array. */
+      function asList(data, ...keys) {
+        if (Array.isArray(data)) return data;
+        if (data && typeof data === "object") {
+          for (const k of ["data", ...keys, "items", "list", "records"]) {
+            if (Array.isArray(data[k])) return data[k];
+          }
+        }
+        return [];
+      }
+
+      function fmtAmount(v) {
+        if (v === null || v === undefined || v === "") return "—";
+        const n = Number(v);
+        if (!Number.isFinite(n)) return String(v);
+        return n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+      }
+
+      function fmtTime(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return String(iso);
+        return d.toLocaleString();
+      }
+
+      function fmtModels(models) {
+        if (Array.isArray(models)) return models.join(", ");
+        return models ? String(models) : "";
+      }
+
+      function fmtTokens(v) {
+        const n = Number(v) || 0;
+        const short = (x) => String(Math.round(x * 100) / 100);
+        if (n >= 1e9) return short(n / 1e9) + "b";
+        if (n >= 1e6) return short(n / 1e6) + "m";
+        if (n >= 1e3) return short(n / 1e3) + "k";
+        return String(n);
+      }
+
+      function fmtCount(v) {
+        const n = Number(v);
+        return Number.isFinite(n)
+          ? n.toLocaleString(undefined, { maximumFractionDigits: 0 })
+          : "0";
+      }
+
+      function fmtTokenInput(v) {
+        const n = Math.round(Number(v) || 0);
+        const sign = n < 0 ? "-" : "";
+        const digits = String(Math.abs(n)).replace(
+          /\B(?=(\d{3})+(?!\d))/g,
+          ".",
+        );
+        return sign + digits;
+      }
+
+      function parseTokenInput(v) {
+        const s = String(v ?? "").replace(/[^\d-]/g, "");
+        const neg = s.startsWith("-");
+        const digits = s.replace(/\D/g, "");
+        if (digits === "") return 0;
+        return (neg ? -1 : 1) * parseInt(digits, 10);
+      }
+
+      function esc(s) {
+        return String(s ?? "").replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      }
+
+      function toast(msg, kind = "") {
+        const el = document.createElement("div");
+        el.className = "toast " + kind;
+        el.textContent = msg;
+        $("#toasts").appendChild(el);
+        setTimeout(() => el.remove(), 4200);
+      }
+
+      async function copyTextToClipboard(text) {
+        const value = String(text || "");
+        let clipboard = null;
+        try {
+          const parentWindow = window.parent;
+          if (parentWindow && parentWindow !== window) {
+            clipboard =
+              parentWindow.navigator && parentWindow.navigator.clipboard;
+          }
+        } catch {}
+        if (!clipboard && navigator.clipboard) clipboard = navigator.clipboard;
+        if (clipboard && clipboard.writeText) {
+          const copied = await Promise.race([
+            clipboard.writeText(value).then(
+              () => true,
+              () => false,
+            ),
+            new Promise((resolve) => setTimeout(() => resolve(false), 750)),
+          ]);
+          if (copied) return true;
+        }
+        const fallback = document.createElement("textarea");
+        fallback.value = value;
+        fallback.setAttribute("readonly", "readonly");
+        fallback.style.position = "fixed";
+        fallback.style.left = "-9999px";
+        document.body.appendChild(fallback);
+        fallback.select();
+        let ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch {}
+        fallback.remove();
+        return ok;
+      }
+
+      /* ---------------- data loading ---------------- */
+
+      async function loadAll() {
+        setConn("online");
+        const results = await Promise.allSettled([
+          api(
+            pagedPath(API.listKeyPolicies, state.policyPage, state.policyLimit),
+          ),
+          api(
+            pagedPath(API.listPayments, state.paymentPage, state.paymentLimit),
+          ),
+          api(API.getRate),
+        ]);
+        if (results[0].status === "fulfilled") {
+          const policyData = results[0].value || {};
+          state.policies = asList(policyData, "keys").filter(
+            (p) => p && !p.deleted_at,
+          );
+          state.policyTotal = Number(policyData.total) || state.policies.length;
+          state.policyLimit = Number(policyData.limit) || state.policyLimit;
+          state.policiesFailed = false;
+          const listRate = policyData && policyData.rate;
+          if (listRate && typeof listRate === "object" && !state.rate)
+            state.rate = listRate;
+        } else {
+          state.policies = [];
+          state.policiesFailed = true;
+          toast(
+            "Không tải được danh sách key: " + results[0].reason.message,
+            "error",
+          );
+        }
+        if (results[1].status === "fulfilled") {
+          const paymentData = results[1].value || {};
+          state.payments = asList(paymentData, "payments");
+          state.paymentTotal =
+            Number(paymentData.total) || state.payments.length;
+          state.paymentLimit = Number(paymentData.limit) || state.paymentLimit;
+        }
+        if (results[2].status === "fulfilled") {
+          const r = results[2].value;
+          state.rate =
+            r && typeof r === "object" && r.rate && typeof r.rate === "object"
+              ? r.rate
+              : null;
+        }
+        renderSummary();
+        renderGrid();
+        renderPaymentKeyOptions();
+        loadUsage().catch(() => {});
+      }
+
+      function setConn(status) {
+        const el = $("#conn");
+        el.className = "conn " + status;
+        el.textContent =
+          status === "online"
+            ? "trực tuyến"
+            : status === "offline"
+              ? "ngoại tuyến"
+              : "đang kết nối";
+      }
+
+      /* ---------------- summary ---------------- */
+
+      function renderSummary() {
+        const total = state.policies.reduce(
+          (acc, p) => acc + (Number(p.balance) || 0),
+          0,
+        );
+        const active = state.policies.filter(
+          (p) => statusOf(p) === "active",
+        ).length;
+        const pending = state.payments.filter(
+          (p) =>
+            (p.status || "").toLowerCase() === "waiting_bank" &&
+            !p.resolved &&
+            p.actionable !== false,
+        ).length;
+        $("#statBalance").textContent = fmtAmount(total);
+        $("#statKeys").textContent = `${active}/${state.policies.length}`;
+        $("#statPayments").textContent = String(pending);
+        const perToken = state.rate ? state.rate.per_token : null;
+        $("#statRate").textContent =
+          perToken !== null && perToken !== undefined
+            ? fmtAmount(perToken)
+            : "—";
+        const r = state.rate || {};
+        $("#statRateCtx").textContent =
+          r.tokens && r.vnd
+            ? `${fmtAmount(r.vnd)} VND = ${fmtTokens(r.tokens)} token`
+            : "VND mỗi token";
+      }
+
+      /* ---------------- usage summary ---------------- */
+
+      const USAGE_KEYS = ["TotalTokens", "Requests"];
+      const CARD_USAGE_KEYS = ["Requests", "TotalTokens", "TotalVNDSpend"];
+
+      function usageField(s, name) {
+        const v = s[name];
+        return Number(v) || 0;
+      }
+
+      async function loadUsage() {
+        state.usage = null;
+        state.usageByKey = null;
+        state.usageStatus = "loading";
+        renderUsage();
+        renderGrid();
+        let data = null;
+        try {
+          data = await api(
+            `${API.usageSummary}?window=${encodeURIComponent(state.window)}`,
+          );
+        } catch {
+          state.usageStatus = "unavailable";
+          renderUsage();
+          renderGrid();
+          return;
+        }
+        const list = Array.isArray(data && data.summaries)
+          ? data.summaries
+          : data && data.summary
+            ? [data.summary]
+            : [];
+        const agg = Object.fromEntries(USAGE_KEYS.map((key) => [key, 0]));
+        const byKey = new Map();
+        for (const summary of list) {
+          for (const key of USAGE_KEYS) agg[key] += usageField(summary, key);
+          const keyID = String(summary && summary.KeyID ? summary.KeyID : "");
+          if (!keyID) continue;
+          const usage =
+            byKey.get(keyID) ||
+            Object.fromEntries(CARD_USAGE_KEYS.map((key) => [key, 0]));
+          for (const key of CARD_USAGE_KEYS)
+            usage[key] += usageField(summary, key);
+          byKey.set(keyID, usage);
+        }
+        state.usage = agg;
+        state.usageByKey = byKey;
+        state.usageStatus = "ready";
+        renderUsage();
+        renderGrid();
+      }
+
+      function renderUsage() {
+        const u = state.usage;
+        $("#statTokensUsed").textContent = u ? fmtTokens(u.TotalTokens) : "—";
+        $("#statRequests").textContent = u ? fmtCount(u.Requests) : "—";
+        const perToken = state.rate && state.rate.per_token;
+        let remaining = null;
+        for (const p of state.policies) {
+          if (p.token_available !== undefined && p.token_available !== null) {
+            remaining = (remaining || 0) + (Number(p.token_available) || 0);
+          } else if (perToken > 0) {
+            remaining =
+              (remaining || 0) +
+              Math.round((Number(p.available) || 0) / perToken);
+          }
+        }
+        $("#statTokensRemaining").textContent =
+          remaining === null ? "—" : fmtTokens(remaining);
+        document.querySelectorAll("[data-window]").forEach((btn) => {
+          btn.setAttribute(
+            "aria-pressed",
+            String(btn.dataset.window === state.window),
+          );
+        });
+      }
+
+      /* ---------------- key rows ---------------- */
+
+      function statusOf(p) {
+        const s =
+          p && typeof p.status === "string" ? p.status.toLowerCase() : "";
+        if (s === "active" || s === "paused" || s === "debt" || s === "deleted")
+          return s;
+        if (Number(p.debt) > 0) return "debt";
+        if (
+          state.payments.some((pm) => {
+            if (pm.key_id !== p.id) return false;
+            if (String(pm.type || "").toLowerCase() !== "pending") return false;
+            if (
+              pm.resolved &&
+              typeof pm.resolution_status === "string" &&
+              !pm.resolution_rolled_back
+            )
+              return pm.resolution_status.toLowerCase() === "debt";
+            return (pm.status || "").toLowerCase() === "debt";
+          })
+        )
+          return "debt";
+        return p.enabled === false ? "paused" : "active";
+      }
+
+      function statusBadge(p) {
+        const s = statusOf(p);
+        return `<span class="badge ${esc(s)}">${esc(statusLabel(s))}</span>`;
+      }
+
+      function statusLabel(s) {
+        switch (String(s || "").toLowerCase()) {
+          case "active":
+            return "đang hoạt động";
+          case "paused":
+            return "tạm dừng";
+          case "debt":
+            return "nợ";
+          case "deleted":
+            return "đã xóa";
+          default:
+            return s || "—";
+        }
+      }
+
+      function paymentStatusLabel(s) {
+        switch (String(s || "").toLowerCase()) {
+          case "waiting_bank":
+            return "chờ chuyển khoản";
+          case "paid":
+            return "đã thanh toán";
+          case "debt":
+            return "nợ";
+          case "rejected":
+            return "từ chối";
+          case "rolled_back":
+            return "đã hoàn tác";
+          default:
+            return s || "—";
+        }
+      }
+
+      const WINDOW_LABELS = {
+        all: "Tất cả thời gian",
+        "1d": "24 giờ qua",
+        "3d": "3 ngày qua",
+        "7d": "7 ngày qua",
+        "30d": "30 ngày qua",
+      };
+
+      function usageWindowLabel() {
+        return WINDOW_LABELS[state.window] || "Khoảng đang chọn";
+      }
+
+      function zeroUsage() {
+        return Object.fromEntries(CARD_USAGE_KEYS.map((key) => [key, 0]));
+      }
+
+      function budgetMetrics(p) {
+        const perToken = activeRatePerToken();
+        const hasTokenUsed =
+          p.token_used !== undefined && p.token_used !== null;
+        const hasAvail =
+          p.token_available !== undefined && p.token_available !== null;
+        const hasBudget =
+          p.token_budget !== undefined && p.token_budget !== null;
+        const usage =
+          state.usageStatus === "ready" && state.usageByKey
+            ? state.usageByKey.get(String(p.id)) || null
+            : null;
+        const used = hasTokenUsed
+          ? Number(p.token_used) || 0
+          : usage
+            ? Number(usage.TotalTokens) || 0
+            : 0;
+        const remaining = hasAvail
+          ? Number(p.token_available) || 0
+          : perToken > 0
+            ? Math.round((Number(p.available) || 0) / perToken)
+            : 0;
+        const budget = hasBudget ? Number(p.token_budget) || 0 : 0;
+        const total = budget > 0 && budget >= used ? budget : used + remaining;
+        const pct =
+          total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0;
+        return { used, remaining, total, pct, hasTokens: total > 0 };
+      }
+
+      function rowWindowOf(id) {
+        return state.rowWindows[id] || state.window;
+      }
+
+      function rowUsageInfo(p) {
+        const w = rowWindowOf(p.id);
+        if (w === state.window) {
+          if (state.usageStatus === "unavailable")
+            return { win: w, usage: null, status: "unavailable" };
+          if (state.usageStatus !== "ready")
+            return { win: w, usage: null, status: "loading" };
+          return {
+            win: w,
+            usage: state.usageByKey.get(String(p.id)) || zeroUsage(),
+            status: "ready",
+          };
+        }
+        const key = String(p.id) + "|" + w;
+        if (state.keyUsageFailed[key])
+          return { win: w, usage: null, status: "unavailable" };
+        if (state.keyUsage[key])
+          return { win: w, usage: state.keyUsage[key], status: "ready" };
+        return { win: w, usage: null, status: "loading" };
+      }
+
+      async function loadKeyUsage(id, window) {
+        const key = String(id) + "|" + window;
+        try {
+          const data = await api(
+            `${API.usageSummary}?key_id=${encodeURIComponent(id)}&window=${encodeURIComponent(window)}`,
+          );
+          const list = Array.isArray(data && data.summaries)
+            ? data.summaries
+            : data && data.summary
+              ? [data.summary]
+              : [];
+          const usage = zeroUsage();
+          for (const s of list)
+            for (const k of CARD_USAGE_KEYS) usage[k] += usageField(s, k);
+          state.keyUsage[key] = usage;
+          delete state.keyUsageFailed[key];
+        } catch {
+          state.keyUsageFailed[key] = true;
+        }
+        renderGrid();
+      }
+
+      const GRID_HEAD = `<div class="grid-head" aria-hidden="true">
+        <span>Key · chủ sở hữu / nhãn / bản xem trước</span>
+        <span>Hạn mức token</span>
+        <span>Sử dụng · khoảng</span>
+        <span>Thao tác nhanh</span>
+      </div>`;
+
+      function renderPolicyPager() {
+        const totalPages = Math.max(
+          1,
+          Math.ceil(state.policyTotal / state.policyLimit),
+        );
+        state.policyPage = Math.min(Math.max(1, state.policyPage), totalPages);
+        $("#policyPage").textContent = `${state.policyPage} / ${totalPages}`;
+        $("#policyPrev").disabled = state.policyPage <= 1;
+        $("#policyNext").disabled = state.policyPage >= totalPages;
+      }
+
+      function renderGrid() {
+        const q = $("#search").value.trim().toLowerCase();
+        const filter = $("#statusFilter").value;
+        const grid = $("#grid");
+        renderPolicyPager();
+
+        if (state.policiesFailed) {
+          grid.innerHTML =
+            GRID_HEAD +
+            `<div class="empty" role="alert">
+      <div>Không tải được danh sách key. Kiểm tra API quản trị có truy cập được không.</div>
+      <button class="btn primary" type="button" data-action="retry">Thử lại</button>
+    </div>`;
+          return;
+        }
+
+        const list = state.policies.filter((p) => {
+          if (filter && statusOf(p) !== filter) return false;
+          if (!q) return true;
+          const hay = [
+            p.owner,
+            p.name,
+            p.id,
+            p.preview,
+            p.note,
+            fmtModels(p.models),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(q);
+        });
+
+        if (list.length === 0) {
+          const noPolicies = state.policies.length === 0;
+          grid.innerHTML =
+            GRID_HEAD +
+            `<div class="empty">
+      <div class="empty-visual" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 9.5h17.5A2.5 2.5 0 0 1 27 12v11.5H8.5A3.5 3.5 0 0 1 5 20V12a2.5 2.5 0 0 1 2-2.5Z"/>
+          <path d="M21 15h6v5h-6a2.5 2.5 0 0 1 0-5Z"/>
+          <path d="M9 9.5V7.8A2.8 2.8 0 0 1 11.8 5H23"/>
+          <path d="M11 20.5h5"/>
+        </svg>
+      </div>
+      <h3>${noPolicies ? "Chưa có key nào" : "Không có key nào khớp bộ lọc"}</h3>
+      <p>${noPolicies ? "Tạo key từ server, sao chép secret rồi gửi cho người dùng." : "Xóa tìm kiếm hoặc chọn trạng thái khác để xem key."}</p>
+      ${noPolicies ? `<button class="btn primary" type="button" data-action="create-key">Tạo key</button>` : ""}
+    </div>`;
+          return;
+        }
+
+        grid.innerHTML = list
+          .map((p) => {
+            const id = p.id ?? "";
+            const owner = p.owner || "Chưa ghi chủ sở hữu";
+            const label = p.name || "Key chưa có nhãn";
+            const keyPreview = p.preview || "Không có bản xem trước";
+            const status = statusOf(p);
+            const paused = status === "paused";
+            const metrics = budgetMetrics(p);
+            const usageInfo = rowUsageInfo(p);
+            const usage = usageInfo.usage;
+            const usageReady = usageInfo.status === "ready";
+            const usageUnavailable = usageInfo.status === "unavailable";
+            const metricClass = usageReady ? "" : "unavailable";
+            const rowWin = usageInfo.win;
+            const usageText = usageReady
+              ? `${fmtTokens(usage.TotalTokens)} token · ${fmtCount(usage.Requests)} yêu cầu · ${fmtAmount(usage.TotalVNDSpend)} VND`
+              : usageUnavailable
+                ? "Không có dữ liệu sử dụng"
+                : "Đang tải mức sử dụng…";
+            const usageTitle = usageReady
+              ? `Sử dụng trong ${(WINDOW_LABELS[rowWin] || rowWin).toLowerCase()}`
+              : "";
+            const barClass = metrics.hasTokens
+              ? metrics.pct >= 90
+                ? " critical"
+                : metrics.pct >= 75
+                  ? " hot"
+                  : ""
+              : "";
+            const budgetText = metrics.hasTokens
+              ? `${fmtTokens(metrics.used)} đã dùng · ${fmtTokens(metrics.remaining)} còn lại`
+              : "Đặt tỷ giá để xem hạn mức token";
+            return `
+      <div class="keyrow" data-id="${esc(id)}">
+        <button class="kr-open" type="button" data-action="open" data-id="${esc(id)}" aria-label="Mở ${esc(label)} của ${esc(owner)}">
+          <span class="kr-owner-line"><span class="kr-owner" title="${esc(owner)}">${esc(owner)}</span>${statusBadge(p)}${perKeyImageLimitText(p) ? `<span class="badge limit" title="Giới hạn ảnh riêng của key">Ảnh: ${esc(perKeyImageLimitText(p))}</span>` : ""}</span>
+          <span class="kr-label" title="${esc(label)}">${esc(label)}</span>
+          <code class="kr-preview" title="${esc(keyPreview)}">${esc(keyPreview)}</code>
+        </button>
+        <div class="kr-budget" aria-label="Hạn mức token của ${esc(label)}">
+          <div class="kr-budget-head">
+            <span class="kr-budget-cap">Hạn mức token</span>
+            <span class="kr-budget-total">${metrics.hasTokens ? fmtTokens(metrics.total) + " tổng" : "Chưa đặt tỷ giá"}</span>
+          </div>
+          <div class="kr-bar" role="progressbar" aria-label="Mức dùng token" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${metrics.hasTokens ? metrics.pct : 0}">
+            <div class="kr-bar-fill${barClass}" style="width:${metrics.hasTokens ? metrics.pct : 0}%"></div>
+          </div>
+          <div class="kr-budget-sub" title="${esc(budgetText)}">${esc(budgetText)}</div>
+        </div>
+        <div class="kr-usage" aria-label="Khoảng sử dụng của ${esc(label)}">
+          <div class="kr-windows" role="group" aria-label="Khoảng sử dụng của ${esc(label)}">
+            ${["1d", "3d", "7d", "30d"]
+              .map(
+                (w) =>
+                  `<button class="kr-win${rowWin === w ? " on" : ""}" type="button" data-action="row-window" data-id="${esc(id)}" data-window="${w}" aria-pressed="${String(rowWin === w)}">${w}</button>`,
+              )
+              .join("")}
+          </div>
+          <div class="kr-usage-metrics ${metricClass}" title="${esc(usageTitle)}">${esc(usageText)}</div>
+        </div>
+        <div class="kr-actions" aria-label="Thao tác nhanh cho ${esc(label)}">
+          <button class="btn small primary" type="button" data-action="adjust" data-id="${esc(id)}">Điều chỉnh</button>
+          ${paused ? `<button class="btn small" type="button" data-action="resume" data-id="${esc(id)}">Tiếp tục</button>` : `<button class="btn small" type="button" data-action="pause" data-id="${esc(id)}">Tạm dừng</button>`}
+          <button class="btn small" type="button" data-action="ledger" data-id="${esc(id)}">Sổ giao dịch</button>
+          <button class="btn small" type="button" data-action="reissue" data-id="${esc(id)}">Cấp lại</button>
+          <button class="btn small" type="button" data-action="copy" data-id="${esc(id)}">Sao chép khóa</button>
+          <button class="btn danger small" type="button" data-action="delete" data-id="${esc(id)}">Xóa</button>
+        </div>
+      </div>`;
+          })
+          .join("");
+      }
+
+      /* ---------------- detail sheet ---------------- */
+
+      function openDetail(id) {
+        state.selected = state.policies.find((p) => p.id === id) || null;
+        if (!state.selected) return;
+        const p = state.selected;
+        const pid = p.id ?? "";
+        const usageReady = state.usageStatus === "ready";
+        const detailUsage = usageReady
+          ? state.usageByKey.get(String(pid)) ||
+            Object.fromEntries(CARD_USAGE_KEYS.map((key) => [key, 0]))
+          : null;
+        const usageUnavailable = state.usageStatus === "unavailable";
+        const detailMetricClass = usageReady ? "" : "unavailable";
+        const missingUsageText = usageUnavailable ? "Không có" : "Đang tải";
+        const detailWindow = usageWindowLabel();
+        $("#detailTitle").textContent =
+          p.name || p.owner || pid || "Chính sách khóa";
+        $("#detailBody").innerHTML = `
+    <div class="detail-usage" aria-label="Chỉ số sử dụng trong ${esc(detailWindow)}">
+      <div class="metric"><span class="metric-label">Token đã dùng · ${esc(detailWindow)}</span><strong class="${detailMetricClass}">${usageReady ? fmtCount(detailUsage.TotalTokens) : missingUsageText}</strong></div>
+      <div class="metric"><span class="metric-label">Yêu cầu</span><strong class="${detailMetricClass}">${usageReady ? fmtCount(detailUsage.Requests) : missingUsageText}</strong></div>
+      <div class="metric"><span class="metric-label">VND đã dùng</span><strong class="${detailMetricClass}">${usageReady ? fmtAmount(detailUsage.TotalVNDSpend) : missingUsageText}</strong></div>
+    </div>
+    <div class="kv">
+      <div class="item"><div class="k">Chủ sở hữu</div><div class="v">${esc(p.owner || "Chưa ghi nhận")}</div></div>
+      <div class="item"><div class="k">Nhãn khóa</div><div class="v">${esc(p.name || "—")}</div></div>
+      <div class="item"><div class="k">Trạng thái</div><div class="v">${statusBadge(p)}</div></div>
+      <div class="item"><div class="k">Hạn mức</div><div class="v">${fmtAmount(p.balance)}</div></div>
+      <div class="item"><div class="k">Khả dụng</div><div class="v">${fmtAmount(p.available)}</div></div>
+      <div class="item"><div class="k">ID khóa</div><div class="v">${esc(pid)}</div></div>
+      <div class="item"><div class="k">Bản xem trước</div><div class="v">${esc(p.preview || "—")} <span class="muted">— chỉ để nhận diện, không phải API key</span></div></div>
+      <div class="item"><div class="k">Mô hình</div><div class="v">${esc(fmtModels(p.models) || "tất cả")}</div></div>
+      <div class="item"><div class="k">Giới hạn ảnh</div><div class="v">${perKeyImageLimitText(p) ? esc(perKeyImageLimitText(p)) : "Theo toàn hệ thống"}</div></div>
+      <div class="item"><div class="k">Tạo lúc</div><div class="v">${fmtTime(p.created_at)}</div></div>
+      <div class="item"><div class="k">Cập nhật lúc</div><div class="v">${fmtTime(p.updated_at)}</div></div>
+    </div>
+    ${p.note ? `<p class="muted" style="margin-top:10px">${esc(p.note)}</p>` : ""}
+    <div class="actions">
+      <button class="btn small" data-action="edit-policy" data-id="${esc(pid)}">Sửa chính sách</button>
+      <button class="btn primary small" data-action="adjust" data-id="${esc(pid)}">Tăng / giảm</button>
+      <button class="btn small" data-action="reissue" data-id="${esc(pid)}">Cấp lại khóa</button>
+      <button class="btn small" data-action="copy" data-id="${esc(pid)}">Sao chép khóa</button>
+      ${
+        statusOf(p) === "paused"
+          ? `<button class="btn small" data-action="resume" data-id="${esc(pid)}">Tiếp tục</button>`
+          : `<button class="btn small" data-action="pause" data-id="${esc(pid)}">Tạm dừng</button>`
+      }
+      <button class="btn small" data-action="ledger" data-id="${esc(pid)}">Sổ giao dịch</button>
+      <button class="btn danger small" data-action="delete" data-id="${esc(pid)}">Xóa</button>
+    </div>
+    <hr class="divider" />
+    <p class="muted">Mọi thay đổi đều ghi thêm vào sổ giao dịch; hoàn tác sẽ thêm giao dịch bù thay vì sửa lịch sử.</p>
+  `;
+        $("#detailDialog").showModal();
+      }
+
+      /* ---------------- adjust (add / subtract) ---------------- */
+
+      function openAdjust(id) {
+        const p = state.policies.find((x) => x.id === id);
+        if (!p) return;
+        state.selected = p;
+        $("#adjustTitle").textContent = `Điều chỉnh — ${p.name || id}`;
+        $("#adjustDesc").textContent =
+          `Hạn mức hiện tại: ${fmtAmount(p.balance)}` +
+          (statusOf(p) === "debt"
+            ? " · nợ chưa xử lý sẽ chặn khóa đến khi xử lý xong"
+            : "");
+        $("#adjustTokens").value = "";
+        $("#adjustNote").value = "";
+        state.adjustMode = "credit";
+        document
+          .querySelectorAll("[data-action='adjust-mode']")
+          .forEach((btn) => {
+            btn.setAttribute(
+              "aria-pressed",
+              String(btn.dataset.mode === state.adjustMode),
+            );
+          });
+        $("#adjustModeHint").textContent =
+          "Cộng ngay cập nhật hạn mức lập tức. Chuyển khoản ngân hàng tạo mục chờ chuyển khoản; hạn mức được cộng khi đánh dấu đã thanh toán.";
+        syncAdjustSources();
+        $("#adjustDialog").showModal();
+        $("#adjustTokens").focus();
+      }
+
+      function activeRatePerToken() {
+        const perToken = state.rate && state.rate.per_token;
+        return Number.isFinite(Number(perToken)) && Number(perToken) > 0
+          ? Number(perToken)
+          : 0;
+      }
+
+      function syncAdjustSources() {
+        const perToken = activeRatePerToken();
+        const chipHint = $("#adjustChipsHint");
+        const current = parseTokenInput($("#adjustTokens").value);
+        if (current !== 0) {
+          chipHint.textContent = perToken
+            ? `${fmtTokenInput(current)} token ≈ ${fmtAmount(Math.round(Math.abs(current) * perToken))} VND theo tỷ giá hiện tại.`
+            : "Đặt tỷ giá để xem quy đổi VND.";
+        } else {
+          chipHint.textContent = "Nhập số token hoặc bấm chip để cộng dồn.";
+        }
+      }
+
+      function setPolicyError(message = "") {
+        const error = $("#keyPolicyError");
+        error.textContent = message;
+        error.hidden = !message;
+      }
+
+      function renderPolicyModels() {
+        const box = $("#policyModels");
+        box.innerHTML = state.policyModels.length
+          ? state.policyModels
+              .map(
+                (model) =>
+                  `<button class="policy-model-chip" type="button" data-policy-model="${esc(model)}" aria-label="Xóa ${esc(model)}"><span>${esc(model)}</span><span aria-hidden="true">×</span></button>`,
+              )
+              .join("")
+          : `<span class="muted">Chưa chọn model nào.</span>`;
+        updatePolicyReview();
+      }
+
+      function addPolicyModels() {
+        const input = $("#policyModelsInput");
+        const model = input.value.trim().replace(/,+$/, "");
+        if (!model) return;
+        if (model.includes(",")) {
+          setPolicyError("Thêm từng mô hình một.");
+          return;
+        }
+        if (!state.policyModels.includes(model)) state.policyModels.push(model);
+        input.value = "";
+        setPolicyError();
+        renderPolicyModels();
+        input.focus();
+      }
+
+      function policyScope() {
+        return $("#policyScopeSelected").checked ? "selected" : "all";
+      }
+
+      function syncPolicyScope() {
+        const selected = policyScope() === "selected";
+        $("#policyModelsPicker").hidden = !selected;
+        updatePolicyReview();
+      }
+      function perKeyImageLimitText(p) {
+        const lim = p && p.image_limits;
+        if (!lim) return "";
+        const parts = [];
+        if (Number(lim.per_minute) > 0)
+          parts.push(`${Number(lim.per_minute)}/phút`);
+        if (Number(lim.per_day) > 0) parts.push(`${Number(lim.per_day)}/ngày`);
+        return parts.join(" · ");
+      }
+
+      function perKeyImageLimitsFromForm() {
+        const minuteRaw = $("#policyImageMinute").value.trim();
+        const dayRaw = $("#policyImageDay").value.trim();
+        if (minuteRaw === "" && dayRaw === "") return null;
+        const minute = minuteRaw === "" ? 0 : Number(minuteRaw);
+        const day = dayRaw === "" ? 0 : Number(dayRaw);
+        if (
+          !Number.isFinite(minute) ||
+          !Number.isFinite(day) ||
+          minute < 0 ||
+          day < 0
+        ) {
+          throw new Error("Giới hạn ảnh phải là số không âm.");
+        }
+        return { per_minute: minute, per_day: day };
+      }
+
+      function updatePolicyReview() {
+        const owner = $("#policyOwner").value.trim();
+        const name = $("#policyName").value.trim();
+        const editing = Boolean(state.policyEditorId);
+        const enabled = editing ? $("#policyEnabledActive").checked : true;
+        const tokens = Number(
+          $("#policyInitialTokens").value || state.policyInitialTokens || 0,
+        );
+        const models =
+          policyScope() === "all"
+            ? "Tất cả mô hình"
+            : state.policyModels.length
+              ? state.policyModels.join(", ")
+              : "Chọn ít nhất một mô hình";
+        let imageReview = "Theo toàn hệ thống";
+        try {
+          const img = perKeyImageLimitsFromForm();
+          if (img) {
+            imageReview =
+              [
+                img.per_minute > 0 ? `${img.per_minute}/phút` : "",
+                img.per_day > 0 ? `${img.per_day}/ngày` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Không giới hạn riêng";
+          }
+        } catch (err) {
+          imageReview = "Số không hợp lệ";
+        }
+        $("#policyReviewOwner").textContent = owner || "Bắt buộc";
+        $("#policyReviewName").textContent = name || "Chưa có nhãn";
+        $("#policyReviewStatus").textContent = enabled
+          ? "Đang hoạt động"
+          : "Tạm dừng";
+        $("#policyReviewModels").textContent = models;
+        $("#policyReviewTokenGrant").textContent = editing
+          ? "Không đổi khi sửa chính sách"
+          : tokens > 0
+            ? fmtTokens(tokens)
+            : "Bắt buộc";
+        $("#policyReviewImage").textContent = imageReview;
+        $("#policyReviewFormatNote").textContent = editing
+          ? "Bản xem trước · chỉnh sửa không hiện hoặc đổi mã bí mật hiện tại."
+          : "Bản xem trước · mã bí mật đầy đủ hiện ở cửa sổ tiếp theo; quản trị viên có thể sao chép lại key sau này.";
+      }
+
+      function keyPolicyPayload() {
+        const owner = $("#policyOwner").value.trim();
+        if (!owner) {
+          $("#policyOwner").focus();
+          throw new Error("Bắt buộc nhập chủ sở hữu.");
+        }
+        if (policyScope() === "selected" && state.policyModels.length === 0) {
+          $("#policyModelsInput").focus();
+          throw new Error(
+            "Thêm ít nhất một mô hình hoặc cho phép tất cả model.",
+          );
+        }
+        const editing = Boolean(state.policyEditorId);
+        const body = {
+          owner,
+          name: $("#policyName").value.trim(),
+          models: policyScope() === "all" ? [] : [...state.policyModels],
+        };
+        const imageLimits = perKeyImageLimitsFromForm();
+        if (imageLimits) body.image_limits = imageLimits;
+        if (editing) {
+          body.enabled = $("#policyEnabledActive").checked;
+          return body;
+        }
+        const tokens = Number(
+          $("#policyInitialTokens").value || state.policyInitialTokens || 0,
+        );
+        if (!Number.isFinite(tokens) || tokens <= 0) {
+          $("#policyInitialTokens").focus();
+          throw new Error("Bắt buộc nhập token khởi tạo hợp lệ.");
+        }
+        body.tokens = tokens;
+        return body;
+      }
+
+      function openKeyPolicyDialog(policy = null) {
+        const editing = Boolean(policy);
+        state.policyReturnFocus = document.activeElement;
+        state.policyEditorId = editing ? String(policy.id || "") : "";
+        state.policyModels =
+          editing && Array.isArray(policy.models)
+            ? policy.models.map((model) => String(model).trim()).filter(Boolean)
+            : [];
+        $("#keyPolicyForm").reset();
+        $("#policyInitialTokens").value = String(state.policyInitialTokens);
+        $("#policyInitialTokenSection").hidden = editing;
+        $("#policyInitialTokens").disabled = editing;
+        $("#policyOwner").value = editing ? policy.owner || "" : "";
+        $("#policyName").value = editing ? policy.name || "" : "";
+        const existingLimits = editing ? policy.image_limits : null;
+        $("#policyImageMinute").value =
+          existingLimits && Number(existingLimits.per_minute) > 0
+            ? String(Number(existingLimits.per_minute))
+            : "";
+        $("#policyImageDay").value =
+          existingLimits && Number(existingLimits.per_day) > 0
+            ? String(Number(existingLimits.per_day))
+            : "";
+        $("#policyStatusSection").hidden = !editing;
+        $("#policyEnabledActive").checked =
+          !editing || policy.enabled !== false;
+        $("#policyEnabledPaused").checked = editing && policy.enabled === false;
+        $("#policyScopeAll").checked = state.policyModels.length === 0;
+        $("#policyScopeSelected").checked = state.policyModels.length > 0;
+        $("#keyPolicyTitle").textContent = editing
+          ? "Sửa chính sách khóa"
+          : "Tạo chính sách khóa";
+        $("#keyPolicyDesc").textContent = editing
+          ? "Cập nhật chủ sở hữu, trạng thái hoặc quyền truy cập. Mã bí mật hiện tại không đổi và vẫn bị ẩn."
+          : "Thiết lập chủ sở hữu, token khởi tạo và quyền truy cập mô hình. Mã bí mật tạo ra hiện ở cửa sổ tiếp theo; quản trị viên có thể sao chép lại key sau này.";
+        $("#keyPolicySubmit").textContent = editing
+          ? "Lưu thay đổi"
+          : "Tạo key";
+        setPolicyError();
+        syncPolicyScope();
+        renderPolicyModels();
+        updatePolicyReview();
+        $("#keyPolicyDialog").showModal();
+        $("#policyOwner").focus();
+      }
+
+      /* ---------------- rate ---------------- */
+
+      function openRate() {
+        const r = state.rate || {};
+        $("#rateValue").value =
+          r.vnd ??
+          (r.per_token ? Math.round(Number(r.per_token) * 100000000) : "");
+        $("#rateNote").value = r.note || "";
+        $("#rateMeta").textContent = r.version
+          ? `Phiên bản hiện tại: ${r.version}${r.vnd != null ? ` (${fmtAmount(r.vnd)} VND = ${fmtTokens(r.tokens || 100000000)} token)` : ""} (${fmtTime(r.created_at)})`
+          : "";
+        $("#rateDialog").showModal();
+      }
+
+      async function openImageLimits() {
+        const dialog = $("#imageLimitsDialog");
+        const submit = $("#imageLimitsSubmit");
+        $("#imageLimitMinute").value = "";
+        $("#imageLimitDay").value = "";
+        $("#imageLimitsStatus").textContent = "Đang tải giới hạn hiện tại…";
+        submit.disabled = true;
+        dialog.showModal();
+        try {
+          const data = await api(API.imageLimits);
+          const limits = (data && data.image_limits) || {};
+          $("#imageLimitMinute").value = Number(limits.per_minute) || 0;
+          $("#imageLimitDay").value = Number(limits.per_day) || 0;
+          $("#imageLimitsStatus").textContent =
+            "0 nghĩa là không áp dụng giới hạn.";
+          submit.disabled = false;
+          $("#imageLimitMinute").focus();
+        } catch (err) {
+          $("#imageLimitsStatus").textContent =
+            "Không tải được giới hạn: " + err.message;
+        }
+      }
+
+      /* ---------------- ledger drawer ---------------- */
+
+      function openLedger(keyId = "") {
+        state.ledgerKeyFilter = keyId;
+        state.ledgerPage = 1;
+        renderLedgerKeyFilter();
+        $("#ledgerKeyFilter").value = keyId || "";
+        const drawer = $("#ledgerDrawer");
+        if (!drawer.open) drawer.showModal();
+        $("#ledgerKeyFilter").focus();
+        loadLedger();
+      }
+
+      function renderLedgerKeyFilter() {
+        const sel = $("#ledgerKeyFilter");
+        const current = sel.value;
+        sel.innerHTML =
+          `<option value="">Tất cả key</option>` +
+          state.policies
+            .map(
+              (p) =>
+                `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`,
+            )
+            .join("");
+        sel.value = current;
+      }
+
+      async function loadLedger() {
+        const keyId = state.ledgerKeyFilter || "";
+        const params = new URLSearchParams({
+          limit: String(state.ledgerLimit),
+          offset: String((state.ledgerPage - 1) * state.ledgerLimit),
+        });
+        if (keyId) params.set("key_id", keyId);
+        const box = $("#ledgerList");
+        box.innerHTML = `<div class="empty">Đang tải…</div>`;
+        try {
+          const data = await api(`${API.listLedger}?${params}`);
+          state.ledger = asList(data, "entries", "ledger");
+          state.ledgerTotal =
+            Number(data && (data.total ?? data.count)) || state.ledger.length;
+          renderLedger();
+        } catch (e) {
+          box.innerHTML = `<div class="empty">Không tải được sổ giao dịch: ${esc(e.message)}</div>`;
+        }
+      }
+
+      function renderLedger() {
+        const box = $("#ledgerList");
+        $("#ledgerPage").textContent = String(state.ledgerPage);
+        if (state.ledger.length === 0) {
+          box.innerHTML = `<div class="empty">Chưa có giao dịch nào.</div>`;
+          return;
+        }
+        const rollbackTypes = new Set([
+          "topup",
+          "subtract",
+          "pending",
+          "payment",
+          "spend",
+          "refund",
+        ]);
+        box.innerHTML = state.ledger
+          .map((en) => {
+            const amount = Number(en.amount ?? en.delta ?? 0);
+            const type = String(en.type || en.kind || en.reason || "entry");
+            const kind = esc(type);
+            const note = en.note
+              ? `<div class="note">${esc(en.note)}</div>`
+              : "";
+            const wasRolledBack = en.rolled_back === true;
+            const rollbackBtn =
+              rollbackTypes.has(type) && !wasRolledBack
+                ? `<button class="btn small" data-action="rollback" data-id="${esc(en.id)}" data-key-id="${esc(en.key_id || state.ledgerKeyFilter || "")}" type="button">Hoàn tác</button>`
+                : "";
+            return `
+      <div class="entry">
+        <div class="line">
+          <span class="kind">${kind}</span>
+          <span class="amount ${amount >= 0 ? "pos" : "neg"}">${amount >= 0 ? "+" : ""}${fmtAmount(amount)}</span>
+        </div>
+        ${note}
+        <div class="line">
+          <span class="when">${esc(en.id || "")} · ${fmtTime(en.created_at)}${en.rate_version ? " · rate v" + esc(en.rate_version) : ""}</span>
+          ${rollbackBtn}
+        </div>
+      </div>`;
+          })
+          .join("");
+        $("#ledgerPrev").disabled = state.ledgerPage <= 1;
+        $("#ledgerNext").disabled =
+          state.ledgerPage * state.ledgerLimit >= state.ledgerTotal;
+      }
+
+      /* ---------------- payments drawer ---------------- */
+
+      function renderPaymentsPager() {
+        const totalPages = Math.max(
+          1,
+          Math.ceil(state.paymentTotal / state.paymentLimit),
+        );
+        state.paymentPage = Math.min(
+          Math.max(1, state.paymentPage),
+          totalPages,
+        );
+        $("#paymentsPage").textContent = `${state.paymentPage} / ${totalPages}`;
+        $("#paymentsPrev").disabled = state.paymentPage <= 1;
+        $("#paymentsNext").disabled = state.paymentPage >= totalPages;
+      }
+
+      function openPayments() {
+        const drawer = $("#paymentsDrawer");
+        if (!drawer.open) drawer.showModal();
+        $("#paymentsNew").focus();
+        renderPayments();
+      }
+
+      function renderPaymentKeyOptions() {
+        const sel = $("#paymentKey");
+        const current = sel.value;
+        sel.innerHTML = state.policies
+          .map(
+            (p) =>
+              `<option value="${esc(p.id)}">${esc(p.name || p.id)}</option>`,
+          )
+          .join("");
+        if (current) sel.value = current;
+      }
+
+      async function renderPayments() {
+        const box = $("#paymentsList");
+        box.innerHTML = `<div class="empty">Đang tải…</div>`;
+        try {
+          const data = await api(
+            pagedPath(API.listPayments, state.paymentPage, state.paymentLimit),
+          );
+          const all = asList(data, "payments");
+          state.paymentTotal = Number(data && data.total) || all.length;
+          state.paymentLimit = Number(data && data.limit) || state.paymentLimit;
+          state.payments = all;
+          renderPaymentsPager();
+          if (state.payments.length === 0) {
+            box.innerHTML = `<div class="empty">Chưa có thanh toán nào.</div>`;
+            return;
+          }
+          box.innerHTML = all
+            .map((pm) => {
+              const st = String(pm.status || "waiting_bank").toLowerCase();
+              const resolved = pm.resolved === true || pm.actionable === false;
+              const resolutionStatus = resolved
+                ? String(pm.resolution_status || st).toLowerCase()
+                : "";
+              const shown = pm.resolution_rolled_back
+                ? resolutionStatus === "rolled_back"
+                  ? paymentStatusLabel(resolutionStatus)
+                  : `${paymentStatusLabel(resolutionStatus)} đã hoàn tác`
+                : resolved
+                  ? paymentStatusLabel(resolutionStatus)
+                  : paymentStatusLabel(st);
+              const badgeClass = resolved ? resolutionStatus || st : st;
+              const key = state.policies.find((p) => p.id === pm.key_id);
+              const next =
+                pm.actionable !== false && !resolved && st === "waiting_bank"
+                  ? `<div class="actions" style="margin-top:2px"><button class="btn small" data-action="pay-status" data-id="${esc(pm.id)}" data-key-id="${esc(pm.key_id)}" data-status="paid" type="button">Đánh dấu đã thanh toán</button>
+                                 <button class="btn small" data-action="pay-status" data-id="${esc(pm.id)}" data-key-id="${esc(pm.key_id)}" data-status="debt" type="button">Đánh dấu nợ</button>
+                                 <button class="btn small" data-action="pay-status" data-id="${esc(pm.id)}" data-key-id="${esc(pm.key_id)}" data-status="rejected" type="button">Từ chối</button></div>`
+                  : "";
+              const when =
+                resolved && pm.resolved_at
+                  ? `${pm.resolution_rolled_back ? "đã hoàn tác xử lý" : "đã xử lý"} ${fmtTime(pm.resolved_at)}`
+                  : fmtTime(pm.created_at);
+              return `
+        <div class="entry">
+          <div class="line">
+            <span class="kind">${esc(pm.id || "thanh toán")} · ${esc(key ? key.name || key.id : pm.key_id || "?")}</span>
+            <span class="amount pos">+${fmtAmount(pm.amount)}</span>
+          </div>
+          <div class="line">
+            <span class="badge ${esc(badgeClass)}">${esc(shown)}</span>
+            <span class="when">${esc(pm.reason || pm.method || "")} · ${esc(when)}</span>
+          </div>
+          ${pm.note ? `<div class="note">${esc(pm.note)}</div>` : ""}
+          ${next}
+        </div>`;
+            })
+            .join("");
+        } catch (e) {
+          box.innerHTML = `<div class="empty">Không tải được thanh toán: ${esc(e.message)}</div>`;
+        }
+      }
+
+      /* ---------------- actions ---------------- */
+
+      /* Reissue a key and show the new secret modal. Shared by the standalone
+       * reissue flow and the copy fallback for legacy keys. Returns the new
+       * secret, or "" when the server did not return one. */
+      async function reissueKeyAndShow(id) {
+        if (reissuingKeyIds.has(id)) return "";
+        reissuingKeyIds.add(id);
+        try {
+          const res = await api(API.reissueKey(id), { method: "POST" });
+          const secret =
+            res && typeof res.secret === "string" ? res.secret : "";
+          if (secret) {
+            $("#reissueSecret").textContent = secret;
+            $("#reissueTitle").textContent = "Đã cấp lại key";
+            $("#reissueDesc").textContent =
+              "Mã bí mật mới đã được tạo. Mã cũ đã mất hiệu lực. Hãy sao chép và lưu ở nơi an toàn; quản trị viên có thể sao chép lại key này.";
+            $("#reissueDialog").showModal();
+          } else {
+            toast("Đã cấp lại key nhưng server không trả mã bí mật", "error");
+          }
+          return secret;
+        } finally {
+          reissuingKeyIds.delete(id);
+        }
+      }
+
+      async function runAction(action, id, extra) {
+        switch (action) {
+          case "open":
+            openDetail(id);
+            return;
+
+          case "copy": {
+            if (copyingKeyIds.has(id)) return;
+            copyingKeyIds.add(id);
+            try {
+              const res = await api(API.copyKey(id), {
+                method: "POST",
+                cache: "no-store",
+              });
+              const secret =
+                res && typeof res.secret === "string" ? res.secret : "";
+              if (res && res.available) {
+                if (!secret) {
+                  toast("Server không trả mã bí mật để sao chép", "error");
+                  return;
+                }
+                if (await copyTextToClipboard(secret)) {
+                  toast(
+                    "Đã sao chép API key đầy đủ — hãy lưu ở nơi an toàn; quản trị viên có thể sao chép lại key này.",
+                    "ok",
+                  );
+                } else {
+                  toast("Sao chép lỗi — hãy chọn text thủ công", "error");
+                }
+                return;
+              }
+              if (res && res.requires_reissue) {
+                if (
+                  !confirm(
+                    "Khóa này không lưu mã bí mật gốc nên không thể sao chép key hiện tại. Để lấy key đầy đủ phải cấp lại — key cũ sẽ MẤT HIỆU LỰC ngay. Tiếp tục cấp lại và sao chép key mới?",
+                  )
+                )
+                  return;
+                const newSecret = await reissueKeyAndShow(id);
+                if (newSecret) {
+                  if (await copyTextToClipboard(newSecret)) {
+                    toast(
+                      "Đã cấp lại và sao chép key mới — key cũ đã mất hiệu lực.",
+                      "ok",
+                    );
+                  } else {
+                    toast(
+                      "Đã cấp lại key — hãy sao chép mã bí mật trong cửa sổ vừa hiện ra.",
+                      "ok",
+                    );
+                  }
+                  await loadAll();
+                }
+                return;
+              }
+              toast(
+                "Không thể sao chép key — server không trả mã bí mật",
+                "error",
+              );
+            } catch (e) {
+              toast("Sao chép lỗi: " + e.message, "error");
+            } finally {
+              copyingKeyIds.delete(id);
+            }
+            return;
+          }
+
+          case "retry":
+            loadAll().catch(() => setConn("offline"));
+            return;
+
+          case "create-key":
+            openKeyPolicyDialog();
+            return;
+          case "create-token-preset": {
+            const tokens = Number(extra.tokens || 0);
+            if (!Number.isFinite(tokens) || tokens <= 0) return;
+            $("#policyInitialTokens").value = String(tokens);
+            updatePolicyReview();
+            $("#policyInitialTokens").focus();
+            return;
+          }
+
+          case "edit-policy": {
+            const policy = state.policies.find((item) => item.id === id);
+            if (!policy) return;
+            $("#detailDialog").close();
+            openKeyPolicyDialog(policy);
+            return;
+          }
+
+          case "adjust":
+            openAdjust(id);
+            return;
+
+          case "adjust-submit": {
+            const btn = $("#adjustSubmit");
+            btn.disabled = true;
+            const tokenDelta = parseTokenInput($("#adjustTokens").value);
+            if (tokenDelta === 0) {
+              toast("Nhập số token hoặc bấm chip để cộng dồn", "error");
+              btn.disabled = false;
+              return;
+            }
+            const note = $("#adjustNote").value.trim();
+            const bankMode = state.adjustMode === "bank";
+            if (bankMode && tokenDelta < 0) {
+              toast("Thanh toán ngân hàng chỉ được ghi tăng", "error");
+              btn.disabled = false;
+              return;
+            }
+            const body = {
+              kind: bankMode ? "pending" : tokenDelta > 0 ? "add" : "subtract",
+              reason: note || undefined,
+              note: note || undefined,
+              idempotency_key: newIdem(),
+            };
+            if (tokenDelta > 0) {
+              body.tokens = Math.abs(tokenDelta);
+            } else {
+              const perToken = activeRatePerToken();
+              if (!perToken) {
+                toast("Cần đặt tỷ giá trước khi giảm token", "error");
+                btn.disabled = false;
+                return;
+              }
+              body.amount = Math.round(Math.abs(tokenDelta) * perToken);
+              if (body.amount <= 0) {
+                toast("Số token giảm quá nhỏ theo tỷ giá hiện tại", "error");
+                btn.disabled = false;
+                return;
+              }
+            }
+            try {
+              await api(API.adjustBalance(id), {
+                method: "POST",
+                body,
+              });
+              $("#adjustDialog").close();
+              toast(
+                bankMode
+                  ? "Đã ghi nhận thanh toán chờ chuyển khoản; hạn mức sẽ cộng khi đánh dấu đã thanh toán"
+                  : "Đã điều chỉnh token",
+                "ok",
+              );
+              await loadAll();
+            } catch (e) {
+              toast("Điều chỉnh lỗi: " + e.message, "error");
+            }
+            btn.disabled = false;
+            return;
+          }
+
+          case "token-chip": {
+            const tokens = Number(extra.tokens) || 0;
+            const el = $("#adjustTokens");
+            el.value = fmtTokenInput(parseTokenInput(el.value) + tokens);
+            syncAdjustSources();
+            return;
+          }
+
+          case "usage-window": {
+            const window = extra.window || "all";
+            if (state.window === window) return;
+            state.window = window;
+            loadUsage().catch(() => {});
+            return;
+          }
+
+          case "row-window": {
+            const window = extra.window || "1d";
+            if (state.rowWindows[id] === window) return;
+            state.rowWindows[id] = window;
+            const key = String(id) + "|" + window;
+            if (!state.keyUsage[key] && !state.keyUsageFailed[key])
+              loadKeyUsage(id, window);
+            renderGrid();
+            return;
+          }
+
+          case "adjust-mode": {
+            const mode = extra.mode === "bank" ? "bank" : "credit";
+            state.adjustMode = mode;
+            document
+              .querySelectorAll("[data-action='adjust-mode']")
+              .forEach((btn) => {
+                btn.setAttribute(
+                  "aria-pressed",
+                  String(btn.dataset.mode === mode),
+                );
+              });
+            $("#adjustModeHint").textContent =
+              mode === "bank"
+                ? "Ghi nhận thanh toán chờ chuyển khoản; hạn mức cộng khi đánh dấu đã thanh toán. Chỉ thêm giao dịch mới."
+                : "Cộng ngay cập nhật hạn mức lập tức. Số âm sẽ trừ hạn mức.";
+            return;
+          }
+
+          case "reissue": {
+            if (reissuingKeyIds.has(id)) return;
+            if (
+              !confirm(
+                "Cấp lại khóa này? Mã bí mật mới sẽ được tạo và mã hiện tại sẽ mất hiệu lực.",
+              )
+            )
+              return;
+            try {
+              await reissueKeyAndShow(id);
+              await loadAll();
+            } catch (e) {
+              toast("Cấp lại lỗi: " + e.message, "error");
+            }
+            return;
+          }
+
+          case "pause":
+            if (
+              !confirm(
+                "Tạm dừng key này? Yêu cầu vào sẽ bị chặn đến khi bật lại.",
+              )
+            )
+              return;
+            try {
+              await api(API.pauseKey(id), { method: "POST" });
+              toast("Đã tạm dừng key", "ok");
+              await loadAll();
+            } catch (e) {
+              toast("Tạm dừng lỗi: " + e.message, "error");
+            }
+            return;
+
+          case "resume":
+            try {
+              await api(API.resumeKey(id), { method: "POST" });
+              toast("Đã bật lại key", "ok");
+              await loadAll();
+            } catch (e) {
+              toast("Tiếp tục lỗi: " + e.message, "error");
+            }
+            return;
+
+          case "delete": {
+            const policy = state.policies.find((item) => item.id === id);
+            const label = String(
+              (policy && (policy.name || policy.owner)) || id || "",
+            ).trim();
+            const expected = `XÓA ${label}`;
+            const typed = prompt(
+              `Xóa key "${label}" sẽ vô hiệu hóa key ngay. Lịch sử giao dịch vẫn được giữ lại.\n\nNhập chính xác "${expected}" để xác nhận:`,
+            );
+            if (typed === null) return;
+            if (typed.trim() !== expected) {
+              toast("Xác nhận không khớp — key chưa bị xóa", "error");
+              return;
+            }
+            try {
+              await api(API.deleteKey(id), { method: "DELETE" });
+              if ($("#detailDialog").open) $("#detailDialog").close();
+              toast("Đã ẩn chính sách key; lịch sử vẫn được giữ lại", "ok");
+              await loadAll();
+            } catch (e) {
+              toast("Xóa lỗi: " + e.message, "error");
+            }
+            return;
+          }
+
+          case "ledger":
+            openLedger(id);
+            return;
+
+          case "rollback": {
+            if (!confirm("Thêm giao dịch bù để hoàn tác giao dịch này?"))
+              return;
+            try {
+              await api(API.rollbackEntry(id), {
+                method: "POST",
+                body: {
+                  key_id: extra.keyId || "",
+                  note: "đã hoàn tác từ bảng quản trị",
+                  idempotency_key: newIdem(),
+                },
+              });
+              toast("Đã thêm giao dịch hoàn tác", "ok");
+              loadLedger();
+              await loadAll();
+            } catch (e) {
+              toast("Hoàn tác lỗi: " + e.message, "error");
+            }
+            return;
+          }
+
+          case "pay-status": {
+            const status = extra.status;
+            if (
+              !confirm(
+                `Chuyển thanh toán ${id} sang "${paymentStatusLabel(status)}"?`,
+              )
+            )
+              return;
+            try {
+              await api(API.setPaymentStatus(id), {
+                method: "POST",
+                body: {
+                  key_id: extra.keyId,
+                  status,
+                  idempotency_key: newIdem(),
+                },
+              });
+              toast(
+                `Đã đánh dấu thanh toán: ${paymentStatusLabel(status)}`,
+                "ok",
+              );
+              renderPayments();
+              await loadAll();
+            } catch (e) {
+              toast("Đổi trạng thái lỗi: " + e.message, "error");
+            }
+            return;
+          }
+        }
+      }
+
+      /* ---------------- wiring ---------------- */
+
+      document.addEventListener("click", (e) => {
+        const row = e.target.closest(".keyrow");
+        if (row && !e.target.closest("button, select, input, a, label")) {
+          runAction("open", row.dataset.id);
+          return;
+        }
+        const el = e.target.closest("[data-action]");
+        if (!el) return;
+        if (el.dataset.close) {
+          $("#" + el.dataset.close).close();
+          return;
+        }
+        const id = el.dataset.id || (state.selected && state.selected.id);
+        runAction(el.dataset.action, id, {
+          status: el.dataset.status,
+          keyId: el.dataset.keyId,
+          tokens: el.dataset.tokens,
+          window: el.dataset.window,
+          mode: el.dataset.mode,
+        });
+      });
+
+      $("#btnRefresh").addEventListener("click", () => {
+        loadAll().catch(() => setConn("offline"));
+      });
+      $("#btnCreateKey").addEventListener("click", () => openKeyPolicyDialog());
+      $("#btnRate").addEventListener("click", openRate);
+      $("#btnLedger").addEventListener("click", () => openLedger());
+      $("#btnPayments").addEventListener("click", openPayments);
+      $("#btnImageLimits").addEventListener("click", openImageLimits);
+      $("#policyPrev").addEventListener("click", () => {
+        if (state.policyPage > 1) {
+          state.policyPage--;
+          loadAll().catch(() => setConn("offline"));
+        }
+      });
+      $("#policyNext").addEventListener("click", () => {
+        state.policyPage++;
+        loadAll().catch(() => setConn("offline"));
+      });
+
+      $("#ledgerClose").addEventListener("click", closeLedger);
+      $("#ledgerDrawer").addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) closeLedger();
+      });
+      $("#ledgerKeyFilter").addEventListener("change", (e) => {
+        state.ledgerKeyFilter = e.target.value;
+        state.ledgerPage = 1;
+        loadLedger();
+      });
+      $("#ledgerPrev").addEventListener("click", () => {
+        if (state.ledgerPage > 1) {
+          state.ledgerPage--;
+          loadLedger();
+        }
+      });
+      $("#ledgerNext").addEventListener("click", () => {
+        state.ledgerPage++;
+        loadLedger();
+      });
+
+      $("#paymentsClose").addEventListener("click", closePayments);
+      $("#paymentsDrawer").addEventListener("click", (e) => {
+        if (e.target === e.currentTarget) closePayments();
+      });
+      $("#paymentsPrev").addEventListener("click", () => {
+        if (state.paymentPage > 1) {
+          state.paymentPage--;
+          renderPayments();
+        }
+      });
+      $("#paymentsNext").addEventListener("click", () => {
+        state.paymentPage++;
+        renderPayments();
+      });
+      $("#paymentsNew").addEventListener("click", () => {
+        renderPaymentKeyOptions();
+        $("#paymentDialog").showModal();
+      });
+
+      $("#adjustForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        runAction("adjust-submit", state.selected ? state.selected.id : "");
+      });
+
+      $("#adjustTokens").addEventListener("input", () => {
+        const el = $("#adjustTokens");
+        const raw = el.value;
+        const cleaned = raw.replace(/[^\d-]/g, "");
+        if (cleaned === "" || cleaned === "-") {
+          if (cleaned !== raw) el.value = cleaned;
+          syncAdjustSources();
+          return;
+        }
+        const formatted = fmtTokenInput(parseTokenInput(cleaned));
+        if (formatted !== raw) el.value = formatted;
+        syncAdjustSources();
+      });
+
+      $("#rateForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#rateSubmit");
+        btn.disabled = true;
+        const vnd = Number($("#rateValue").value);
+        if (!Number.isFinite(vnd) || vnd <= 0) {
+          toast("Nhập tỷ giá hợp lệ cho 100 triệu token", "error");
+          btn.disabled = false;
+          return;
+        }
+        const body = {
+          note: $("#rateNote").value.trim() || undefined,
+          tokens: 100000000,
+          vnd: Math.round(vnd),
+        };
+        try {
+          await api(API.setRate, {
+            method: "POST",
+            body,
+          });
+          $("#rateDialog").close();
+          toast("Đã cập nhật tỷ giá", "ok");
+          await loadAll();
+        } catch (err) {
+          toast("Cập nhật tỷ giá lỗi: " + err.message, "error");
+        }
+        btn.disabled = false;
+      });
+
+      $("#imageLimitsForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const submit = $("#imageLimitsSubmit");
+        const perMinute = Number($("#imageLimitMinute").value);
+        const perDay = Number($("#imageLimitDay").value);
+        if (
+          !Number.isInteger(perMinute) ||
+          !Number.isInteger(perDay) ||
+          perMinute < 0 ||
+          perDay < 0
+        ) {
+          toast("Giới hạn ảnh phải là số nguyên không âm", "error");
+          return;
+        }
+        submit.disabled = true;
+        try {
+          await api(API.imageLimits, {
+            method: "PUT",
+            body: { per_minute: perMinute, per_day: perDay },
+          });
+          $("#imageLimitsDialog").close();
+          toast("Đã cập nhật giới hạn ảnh", "ok");
+        } catch (err) {
+          $("#imageLimitsStatus").textContent =
+            "Cập nhật giới hạn lỗi: " + err.message;
+        } finally {
+          submit.disabled = false;
+        }
+      });
+
+      $("#keyPolicyForm").addEventListener("input", updatePolicyReview);
+      $("#keyPolicyForm").addEventListener("change", (e) => {
+        if (e.target.name === "policyScope") syncPolicyScope();
+        updatePolicyReview();
+      });
+      $("#policyModelsAdd").addEventListener("click", addPolicyModels);
+      $("#policyModelsInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === ",") {
+          e.preventDefault();
+          addPolicyModels();
+        }
+      });
+      $("#policyModels").addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-policy-model]");
+        if (!chip) return;
+        state.policyModels = state.policyModels.filter(
+          (model) => model !== chip.dataset.policyModel,
+        );
+        renderPolicyModels();
+        $("#policyModelsInput").focus();
+      });
+      $("#keyPolicyDialog").addEventListener("close", () => {
+        const target = state.policyReturnFocus;
+        state.policyReturnFocus = null;
+        if (target && target.isConnected) target.focus();
+      });
+
+      $("#keyPolicyForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#keyPolicySubmit");
+        const editing = Boolean(state.policyEditorId);
+        const id = state.policyEditorId;
+        let body;
+        try {
+          body = keyPolicyPayload();
+        } catch (err) {
+          setPolicyError(err.message);
+          return;
+        }
+        btn.disabled = true;
+        setPolicyError();
+        try {
+          const res = await api(
+            editing ? API.updateKeyPolicy(id) : API.createKeyPolicy,
+            { method: editing ? "PATCH" : "POST", body },
+          );
+          $("#keyPolicyDialog").close();
+          if (editing) {
+            toast("Đã cập nhật chính sách key", "ok");
+            await loadAll();
+            openDetail(id);
+          } else {
+            toast("Đã tạo key", "ok");
+            const secret =
+              res && typeof res.secret === "string" ? res.secret : "";
+            if (secret) {
+              $("#reissueTitle").textContent = "Đã tạo key";
+              $("#reissueDesc").textContent =
+                "Sao chép mã bí mật vừa tạo và lưu ở nơi an toàn; quản trị viên có thể sao chép lại key này.";
+              $("#reissueSecret").textContent = secret;
+              $("#reissueDialog").showModal();
+            } else {
+              toast(
+                "Đã tạo key nhưng không có mã bí mật. Hãy cấp lại trước khi chia sẻ.",
+                "error",
+              );
+            }
+            await loadAll();
+          }
+        } catch (err) {
+          setPolicyError(`${editing ? "Cập nhật" : "Tạo"} lỗi: ${err.message}`);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      $("#paymentForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#paymentSubmit");
+        btn.disabled = true;
+        const amount = Number($("#paymentAmount").value);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          toast("Nhập số tiền dương", "error");
+          btn.disabled = false;
+          return;
+        }
+        try {
+          await api(API.createPayment, {
+            method: "POST",
+            body: {
+              key_id: $("#paymentKey").value,
+              amount,
+              reason: $("#paymentMethod").value.trim() || undefined,
+              note: $("#paymentNote").value.trim() || undefined,
+              idempotency_key: newIdem(),
+            },
+          });
+          $("#paymentDialog").close();
+          $("#paymentForm").reset();
+          toast("Đã tạo thanh toán chờ chuyển khoản", "ok");
+          renderPayments();
+          await loadAll();
+        } catch (err) {
+          toast("Thanh toán lỗi: " + err.message, "error");
+        }
+        btn.disabled = false;
+      });
+
+      $("#reissueCopy").addEventListener("click", async () => {
+        const text = $("#reissueSecret").textContent;
+        if (await copyTextToClipboard(text)) {
+          toast("Đã sao chép", "ok");
+        } else {
+          toast("Sao chép lỗi — hãy chọn text thủ công", "error");
+        }
+      });
+
+      $("#reissueDialog").addEventListener("close", () => {
+        $("#reissueSecret").textContent = "";
+      });
+
+      /* dialog close buttons */
+      document.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("#" + btn.dataset.close).close();
+        });
+      });
+
+      /* search / filter */
+      let searchTimer = null;
+      $("#search").addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(renderGrid, 150);
+      });
+      $("#statusFilter").addEventListener("change", renderGrid);
+
+      function closeLedger() {
+        $("#ledgerDrawer").close();
+      }
+      function closePayments() {
+        $("#paymentsDrawer").close();
+      }
+
+      /* ---------------- boot ---------------- */
+
+      loadAll().catch(() => setConn("offline"));
+    </script>
+  </body>
+</html>

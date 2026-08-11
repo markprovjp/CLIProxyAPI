@@ -1,6 +1,7 @@
 package managementasset
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,7 +34,16 @@ const (
 	managementSyncMinInterval    = 30 * time.Second
 	updateCheckInterval          = 3 * time.Hour
 	maxAssetDownloadSize         = 50 << 20 // 10 MB safety limit for management asset downloads
+	// localOverrideMarkerScanLimit bounds how much of the local asset is read
+	// when looking for the override marker; the marker must appear near the
+	// top of the file (right after the doctype).
+	localOverrideMarkerScanLimit = 64 << 10
 )
+
+// LocalOverrideMarker marks a locally-managed management panel asset that the
+// auto-updater must never overwrite. When present near the top of the local
+// management.html, remote sync is skipped so the local override is preserved.
+const LocalOverrideMarker = "<!-- CPA-LOCAL-MANAGEMENT-PANEL -->"
 
 // ManagementFileName exposes the control panel asset filename.
 const ManagementFileName = managementAssetName
@@ -188,6 +198,7 @@ func FilePath(configFilePath string) string {
 
 // EnsureLatestManagementHTML checks the latest management.html asset and updates the local copy when needed.
 // It coalesces concurrent sync attempts and returns whether the asset exists after the sync attempt.
+// A local asset carrying the LocalOverrideMarker is always preserved: remote sync is skipped entirely.
 func EnsureLatestManagementHTML(ctx context.Context, staticDir string, proxyURL string, panelRepository string) bool {
 	if ctx == nil {
 		ctx = context.Background()
@@ -199,6 +210,12 @@ func EnsureLatestManagementHTML(ctx context.Context, staticDir string, proxyURL 
 		return false
 	}
 	localPath := filepath.Join(staticDir, managementAssetName)
+
+	if hasLocalOverrideMarker(localPath) {
+		log.Debug("management asset sync skipped: local override marker present, preserving local asset")
+		_, err := os.Stat(localPath)
+		return err == nil
+	}
 
 	_, _, _ = sfGroup.Do(localPath, func() (interface{}, error) {
 		lastUpdateCheckMu.Lock()
@@ -276,6 +293,10 @@ func EnsureLatestManagementHTML(ctx context.Context, staticDir string, proxyURL 
 			log.Errorf("management asset digest mismatch: expected %s got %s — aborting update for safety", remoteHash, downloadedHash)
 			return nil, nil
 		}
+		data, strippedMarker := sanitizeManagementAsset(data)
+		if strippedMarker {
+			log.Warn("management asset download contained local override marker; stripping before write")
+		}
 
 		if err = atomicWriteFile(localPath, data); err != nil {
 			log.WithError(err).Warn("failed to update management asset on disk")
@@ -295,6 +316,10 @@ func ensureFallbackManagementHTML(ctx context.Context, client *http.Client, loca
 	if err != nil {
 		log.WithError(err).Warn("failed to download fallback management control panel page")
 		return false
+	}
+	data, strippedMarker := sanitizeManagementAsset(data)
+	if strippedMarker {
+		log.Warn("fallback management asset contained local override marker; stripping before write")
 	}
 
 	log.Warnf("management asset downloaded from fallback URL without digest verification (hash=%s) — "+
@@ -388,6 +413,33 @@ func downloadAsset(ctx context.Context, client *http.Client, downloadURL string)
 
 	sum := sha256.Sum256(data)
 	return data, hex.EncodeToString(sum[:]), nil
+}
+
+func sanitizeManagementAsset(data []byte) ([]byte, bool) {
+	marker := []byte(LocalOverrideMarker)
+	if len(data) == 0 || !bytes.Contains(data, marker) {
+		return data, false
+	}
+	return bytes.ReplaceAll(data, marker, nil), true
+}
+
+// hasLocalOverrideMarker reports whether the local asset carries the
+// LocalOverrideMarker comment within its first few KiB. The marker is placed
+// near the top of locally-managed panels so the updater preserves them.
+func hasLocalOverrideMarker(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() {
+		_ = file.Close()
+	}()
+
+	head, err := io.ReadAll(io.LimitReader(file, localOverrideMarkerScanLimit))
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(head), LocalOverrideMarker)
 }
 
 func fileSHA256(path string) (string, error) {

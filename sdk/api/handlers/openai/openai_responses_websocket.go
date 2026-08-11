@@ -16,6 +16,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/interfaces"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
+	internallogging "github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/api/handlers"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
@@ -257,12 +259,24 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 	if err != nil {
 		return
 	}
+	// gorilla's default read limit is unbounded; cap each client message at
+	// the same bound as JSON request bodies so no websocket input path can
+	// buffer an arbitrary amount of client data.
+	conn.SetReadLimit(handlers.MaxRequestBodyBytes)
 	writer := newResponsesWebsocketWriter(conn)
 	passthroughSessionID := uuid.NewString()
 	downstreamSessionKey := websocketDownstreamSessionKey(c.Request)
 	retainResponsesWebsocketToolCaches(downstreamSessionKey)
 	clientIP := websocketClientAddress(c)
 	log.Infof("responses websocket: client connected id=%s remote=%s", passthroughSessionID, clientIP)
+
+	// Wallet key policy is enforced per event inside the read loop: the
+	// middleware only sees the upgrade request, whose empty body and GET
+	// method never exercise the model policy or reserve credits.
+	policyKeyID := ""
+	if h != nil && h.keyPolicyManager != nil {
+		policyKeyID = responsesWebsocketPolicyKeyID(c)
+	}
 
 	requestLogEnabled := h != nil && h.Cfg != nil && h.Cfg.RequestLog
 	wsTimelineLog := newWebsocketTimelineLog(requestLogEnabled, websocketTimelineSourceFromContext(c))
@@ -372,6 +386,13 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		}
 		pinnedAuthID = ""
 	}
+	clonePinnedAuthByProvider := func() map[string]responsesWebsocketPinnedAuthState {
+		clone := make(map[string]responsesWebsocketPinnedAuthState, len(pinnedAuthByProvider))
+		for providerKey, state := range pinnedAuthByProvider {
+			clone[providerKey] = state
+		}
+		return clone
+	}
 
 	for {
 		msgType, payload, errReadMessage := conn.ReadMessage()
@@ -412,6 +433,8 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			requestModelName,
 			payload,
 		)
+		previousPinnedAuthID := pinnedAuthID
+		previousPinnedAuthByProvider := clonePinnedAuthByProvider()
 		if pinnedAuthID != "" {
 			pinnedAuth, homeRuntime, ok := sessionAuthByIDWithSource(pinnedAuthID)
 			providerKey := ""
@@ -500,23 +523,9 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			)
 		}
 		if errMsg != nil {
-			h.LoggingAPIResponseError(context.WithValue(context.Background(), "gin", c), errMsg)
-			markAPIResponseTimestamp(c)
-			errorPayload, errWrite := writeResponsesWebsocketError(writer, wsTimelineLog, errMsg)
-			log.Infof(
-				"responses websocket: downstream_out id=%s type=%d event=%s payload=%s",
-				passthroughSessionID,
-				websocket.TextMessage,
-				websocketPayloadEventType(errorPayload),
-				websocketPayloadPreview(errorPayload),
-			)
-			if errWrite != nil {
-				log.Warnf(
-					"responses websocket: downstream_out write failed id=%s event=%s error=%v",
-					passthroughSessionID,
-					websocketPayloadEventType(errorPayload),
-					errWrite,
-				)
+			pinnedAuthID = previousPinnedAuthID
+			pinnedAuthByProvider = previousPinnedAuthByProvider
+			if !h.writeResponsesWebsocketEventError(c, writer, wsTimelineLog, passthroughSessionID, errMsg) {
 				return
 			}
 			continue
@@ -547,6 +556,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		previousLastResponseOutput := bytes.Clone(lastResponseOutput)
 		previousLastResponseID := lastResponseID
 		previousLastResponsePendingToolCallIDs := append([]string(nil), lastResponsePendingToolCallIDs...)
+		previousPassthroughModelName := passthroughModelName
 		if nativeWebsocketPassthrough {
 			if modelName := strings.TrimSpace(gjson.GetBytes(requestJSON, "model").String()); modelName != "" {
 				passthroughModelName = modelName
@@ -587,6 +597,46 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		if pinnedAuthID != "" && !routeOverridesModelResolution {
 			cliCtx = handlers.WithPinnedAuthID(cliCtx, pinnedAuthID)
 		}
+		eventRequestID := ""
+		imagePreflightCount := int64(0)
+		if h != nil && h.keyPolicyManager != nil {
+			var policyErrMsg *interfaces.ErrorMessage
+			var suppressImplicitImage bool
+			eventRequestID, imagePreflightCount, suppressImplicitImage, policyErrMsg = h.enforceResponsesWebsocketKeyPolicy(c, requestJSON, modelName, policyKeyID)
+			if policyErrMsg != nil {
+				cliCancel()
+				if !h.writeResponsesWebsocketEventError(c, writer, wsTimelineLog, passthroughSessionID, policyErrMsg) {
+					return
+				}
+				// A denied event must not become the incremental base for the
+				// next event: roll back any normalization already applied to
+				// the connection state (mirrors the forwardErrMsg rollback).
+				lastRequest = previousLastRequest
+				lastResponseOutput = previousLastResponseOutput
+				lastResponseID = previousLastResponseID
+				lastResponsePendingToolCallIDs = previousLastResponsePendingToolCallIDs
+				passthroughModelName = previousPassthroughModelName
+				pinnedAuthID = previousPinnedAuthID
+				pinnedAuthByProvider = previousPinnedAuthByProvider
+				continue
+			}
+			// Non-wallet events carry no per-event request id (and no token
+			// reservation), so nothing beyond the global image preflight is
+			// bound to their execution context.
+			if eventRequestID != "" {
+				// Bind the preflight outcome to this event's immutable
+				// execution context before upstream: usage settlement and
+				// image tool injection read these values, and the
+				// connection-scoped gin fallback would otherwise expose
+				// another event's preflight state.
+				cliCtx = keypolicy.WithImagePreflightCount(cliCtx, imagePreflightCount)
+				cliCtx = keypolicy.WithSuppressImplicitImageGeneration(cliCtx, suppressImplicitImage)
+				// Usage settlement is idempotent by request id; a fresh id
+				// per event keeps two executions on one connection from
+				// collapsing into a single settlement.
+				cliCtx = internallogging.WithRequestID(cliCtx, eventRequestID)
+			}
+		}
 		dataChan, _, errChan := h.ExecuteStreamWithAuthManager(cliCtx, h.HandlerType(), modelName, requestJSON, "")
 		if !selectedAuthObserved {
 			// Plugin/alternate routes bypass auth selection. Keep canonical HTTP-mode
@@ -615,6 +665,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 		)
 		if errForward != nil {
 			wsTerminateErr = errForward
+			h.releaseResponsesWebsocketKeyPolicyReservation(policyKeyID, eventRequestID, imagePreflightCount)
 			switch {
 			case errors.Is(errForward, websocket.ErrCloseSent):
 			case isWebsocketConnectionClosedError(errForward):
@@ -627,6 +678,7 @@ func (h *OpenAIResponsesAPIHandler) ResponsesWebsocket(c *gin.Context) {
 			return
 		}
 		if forwardErrMsg != nil {
+			h.releaseResponsesWebsocketKeyPolicyReservation(policyKeyID, eventRequestID, imagePreflightCount)
 			lastRequest = previousLastRequest
 			lastResponseOutput = previousLastResponseOutput
 			lastResponseID = previousLastResponseID
@@ -711,4 +763,32 @@ func responsesWebsocketPreviousResponseNotFoundError() *interfaces.ErrorMessage 
 			`{"error":{"message":"Previous response is not available on this websocket; resend the full conversation input without previous_response_id","type":"invalid_request_error","code":"previous_response_not_found","param":"previous_response_id"}}`,
 		),
 	}
+}
+
+// writeResponsesWebsocketEventError writes one per-event error payload to the
+// downstream client without tearing the connection down. It returns false
+// when the error write itself failed and the connection must close.
+func (h *OpenAIResponsesAPIHandler) writeResponsesWebsocketEventError(c *gin.Context, writer *responsesWebsocketWriter, wsTimelineLog websocketTimelineAppender, passthroughSessionID string, errMsg *interfaces.ErrorMessage) bool {
+	if h != nil {
+		h.LoggingAPIResponseError(context.WithValue(context.Background(), "gin", c), errMsg)
+	}
+	markAPIResponseTimestamp(c)
+	errorPayload, errWrite := writeResponsesWebsocketError(writer, wsTimelineLog, errMsg)
+	log.Infof(
+		"responses websocket: downstream_out id=%s type=%d event=%s payload=%s",
+		passthroughSessionID,
+		websocket.TextMessage,
+		websocketPayloadEventType(errorPayload),
+		websocketPayloadPreview(errorPayload),
+	)
+	if errWrite != nil {
+		log.Warnf(
+			"responses websocket: downstream_out write failed id=%s event=%s error=%v",
+			passthroughSessionID,
+			websocketPayloadEventType(errorPayload),
+			errWrite,
+		)
+		return false
+	}
+	return true
 }

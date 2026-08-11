@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/clienterror"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
@@ -171,6 +172,19 @@ func (h *Handler) Close() {
 func (h *Handler) Handle(c *gin.Context) {
 	if h == nil || h.authManager == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Codex auth manager unavailable"})
+		return
+	}
+
+	// Wallet-authenticated Codex Live cannot be billed: the realtime bootstrap
+	// response never reports token usage and the sideband session is not
+	// measurable through the usage pipeline. Fail closed before upstream
+	// instead of providing unbilled access, and record the rejection as a
+	// failed usage record so the wallet reservation is settled.
+	if policyKeyIDFromGin(c) != "" {
+		ctx := context.WithValue(c.Request.Context(), "gin", c)
+		errUnbillable := errors.New("Codex live usage cannot be billed for wallet keys")
+		helps.NewUsageReporter(ctx, "codex", "", nil).PublishFailure(ctx, errUnbillable)
+		c.JSON(http.StatusForbidden, gin.H{"error": "Codex live is unavailable for wallet-authenticated keys"})
 		return
 	}
 
@@ -444,6 +458,29 @@ func (h *Handler) Handle(c *gin.Context) {
 		helps.RecordAPIResponseError(ctx, runtimeConfig, errWrite)
 		log.WithError(errWrite).Warn("codex live: write response body failed")
 	}
+}
+
+// policyKeyIDFromGin returns the wallet policy key id for the request, or ""
+// when the request is not wallet-authenticated.
+func policyKeyIDFromGin(c *gin.Context) string {
+	if c == nil {
+		return ""
+	}
+	provider, _ := c.Get("accessProvider")
+	providerText, _ := provider.(string)
+	if strings.TrimSpace(providerText) != keypolicy.AccessProviderType {
+		return ""
+	}
+	metadata, _ := c.Get("accessMetadata")
+	switch values := metadata.(type) {
+	case map[string]string:
+		return strings.TrimSpace(values["policy_key_id"])
+	case map[string]any:
+		if value, ok := values["policy_key_id"].(string); ok {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 func mediaCredentialName(selected *auth.Auth, authIndex string) string {

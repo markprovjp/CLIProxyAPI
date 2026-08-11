@@ -20,6 +20,12 @@ auths
 logs
 conv
 config.yaml
+# Sensitive or throwaway repo-root files not needed in Docker build context
+cpa-key-policy-state.json
+architecture-contract.md
+tasks
+tmp
+.wallet_*_tmp.go
 
 # Development/editor
 bin

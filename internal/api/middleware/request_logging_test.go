@@ -341,6 +341,17 @@ func TestDecodeCapturedRequestBodyForLogWithLimitTruncatesZstdExpansion(t *testi
 	}
 }
 
+func TestDecodeCapturedRequestBodyRejectsLargeWindowZstdFrame(t *testing.T) {
+	frame := []byte{0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x98, 0x09, 0x00, 0x00, 0x41}
+
+	if _, err := decodeCapturedRequestBody(frame, "zstd"); err == nil || !strings.Contains(err.Error(), "zstd") {
+		t.Fatalf("decodeCapturedRequestBody error = %v, want large-window zstd frame rejected", err)
+	}
+	if _, _, err := decodeCapturedZstdRequestBodyWithLimit(frame, 64); err == nil || !strings.Contains(err.Error(), "zstd") {
+		t.Fatalf("decodeCapturedZstdRequestBodyWithLimit error = %v, want large-window zstd frame rejected", err)
+	}
+}
+
 func TestCaptureRequestInfoDecodesZstdRequestBodyForLog(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -378,5 +389,41 @@ func TestCaptureRequestInfoDecodesZstdRequestBodyForLog(t *testing.T) {
 	}
 	if !bytes.Equal(restoredBody, compressedBytes) {
 		t.Fatal("request body was not restored with the original compressed bytes")
+	}
+}
+
+func TestCaptureRequestInfoMasksSensitiveHeadersWithoutMutatingRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-4o"}`))
+	req.Header.Set("Authorization", "Bearer super-secret-token")
+	req.Header.Set("X-Api-Key", "api-secret-123456")
+	req.Header.Set("X-Goog-Api-Key", "goog-secret-123456")
+	c.Request = req
+
+	info, err := captureRequestInfo(c, false)
+	if err != nil {
+		t.Fatalf("captureRequestInfo: %v", err)
+	}
+	captured := http.Header(info.Headers)
+	if got := captured.Get("Authorization"); got != "Bearer supe...oken" {
+		t.Fatalf("captured Authorization = %q, want masked value", got)
+	}
+	if got := captured.Get("X-Api-Key"); got != "api-...3456" {
+		t.Fatalf("captured X-Api-Key = %q, want masked value", got)
+	}
+	if got := captured.Get("X-Goog-Api-Key"); got != "goog...3456" {
+		t.Fatalf("captured X-Goog-Api-Key = %q, want masked value", got)
+	}
+	if got := c.Request.Header.Get("Authorization"); got != "Bearer super-secret-token" {
+		t.Fatalf("request Authorization mutated to %q", got)
+	}
+	if got := c.Request.Header.Get("X-Api-Key"); got != "api-secret-123456" {
+		t.Fatalf("request X-Api-Key mutated to %q", got)
+	}
+	if got := c.Request.Header.Get("X-Goog-Api-Key"); got != "goog-secret-123456" {
+		t.Fatalf("request X-Goog-Api-Key mutated to %q", got)
 	}
 }

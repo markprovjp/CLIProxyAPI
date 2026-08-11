@@ -306,6 +306,10 @@ func (h *Handler) HandleSideband(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Codex live sideband unavailable"})
 		return
 	}
+	if policyKeyIDFromGin(c) != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Codex live is unavailable for wallet-authenticated keys"})
+		return
+	}
 	runtimeConfig := h.currentConfig()
 	if !websocket.IsWebSocketUpgrade(c.Request) {
 		c.JSON(http.StatusUpgradeRequired, gin.H{"error": "WebSocket upgrade required"})

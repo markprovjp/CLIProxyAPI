@@ -61,7 +61,6 @@ type Failure struct {
 	Body       string
 }
 
-// Detail holds the token usage breakdown.
 type Detail struct {
 	InputTokens         int64
 	OutputTokens        int64
@@ -70,6 +69,8 @@ type Detail struct {
 	CacheReadTokens     int64
 	CacheCreationTokens int64
 	TotalTokens         int64
+	ImageCount          int64
+	ImagePreflightCount int64
 	TokenBreakdown      TokenBreakdown
 	ResponseServiceTier string
 }
