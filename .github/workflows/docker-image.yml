@@ -10,8 +10,12 @@ env:
   DOCKERHUB_REPO: eceasy/cli-proxy-api
 
 jobs:
+  verify-ci:
+    uses: ./.github/workflows/pr-test-build.yml
+
   docker_amd64:
     runs-on: ubuntu-latest
+    needs: verify-ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +54,7 @@ jobs:
 
   docker_arm64:
     runs-on: ubuntu-24.04-arm
+    needs: verify-ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,6 +94,7 @@ jobs:
   docker_manifest:
     runs-on: ubuntu-latest
     needs:
+      - verify-ci
       - docker_amd64
       - docker_arm64
     steps:

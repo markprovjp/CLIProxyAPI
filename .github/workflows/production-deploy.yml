@@ -1,0 +1,79 @@
+name: production-deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE_TAG: cpa-fork:git-${{ github.sha }}
+
+jobs:
+  verify-ci:
+    uses: ./.github/workflows/pr-test-build.yml
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: verify-ci
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build production image
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          docker build --tag "$IMAGE_TAG" \
+            --build-arg VERSION="$IMAGE_TAG" \
+            --build-arg COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
+          echo "Built $IMAGE_TAG ($(docker image inspect \
+            --format '{{.Id}}' "$IMAGE_TAG"))"
+      - name: Stream image and deploy to production
+        timeout-minutes: 10
+        env:
+          PRODUCTION_SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          PRODUCTION_SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+          PRODUCTION_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PRODUCTION_USER: ${{ secrets.PRODUCTION_USER }}
+        run: |
+          set -euo pipefail
+          key_file="$(mktemp)"
+          hosts_file="$(mktemp)"
+          cleanup() { rm -f "$key_file" "$hosts_file"; }
+          trap cleanup EXIT
+          printf '%s\n' "$PRODUCTION_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$PRODUCTION_SSH_KNOWN_HOSTS" > "$hosts_file"
+          chmod 600 "$key_file" "$hosts_file"
+          remote_cmd="sudo -n /usr/local/sbin/cpa-fork-deploy ${IMAGE_TAG}"
+          docker save "$IMAGE_TAG" | gzip | ssh -i "$key_file" \
+            -o UserKnownHostsFile="$hosts_file" \
+            -o StrictHostKeyChecking=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o LogLevel=ERROR \
+            "${PRODUCTION_USER}@${PRODUCTION_HOST}" \
+            "$remote_cmd"
+      - name: Smoke test public endpoints
+        timeout-minutes: 5
+        env:
+          PRODUCTION_HEALTH_URL: ${{ vars.PRODUCTION_HEALTH_URL }}
+          PRODUCTION_USAGE_URL: ${{ vars.PRODUCTION_USAGE_URL }}
+        run: |
+          set -euo pipefail
+          : "${PRODUCTION_HEALTH_URL:?missing PRODUCTION_HEALTH_URL repository variable}"
+          : "${PRODUCTION_USAGE_URL:?missing PRODUCTION_USAGE_URL repository variable}"
+          echo "Smoke ${PRODUCTION_HEALTH_URL}"
+          curl -fsS -o /dev/null -w 'healthz HTTP %{http_code}\n' \
+            --retry 5 --retry-delay 3 -m 30 -L "$PRODUCTION_HEALTH_URL"
+          echo "Smoke ${PRODUCTION_USAGE_URL}"
+          curl -fsS -o /dev/null -w 'usage HTTP %{http_code}\n' \
+            --retry 5 --retry-delay 3 -m 30 -L "$PRODUCTION_USAGE_URL"
