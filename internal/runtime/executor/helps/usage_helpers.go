@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -241,6 +242,7 @@ func hasNonZeroTokenUsage(detail usage.Detail) bool {
 		detail.CacheReadTokens != 0 ||
 		detail.CacheCreationTokens != 0 ||
 		detail.TotalTokens != 0 ||
+		detail.ImageCount != 0 ||
 		detail.TokenBreakdown.TotalTokens != 0
 }
 
@@ -453,35 +455,65 @@ func resolveUsageAuthType(auth *cliproxyauth.Auth) string {
 
 // StreamUsageBuffer keeps the latest usage detail observed in a stream.
 type StreamUsageBuffer struct {
-	detail usage.Detail
-	ok     bool
+	detail              usage.Detail
+	imageSnapshotCount  int64
+	imageCompletedCount int64
+	ok                  bool
 }
 
 var (
 	openAIStreamUsageMarker       = []byte(`"usage"`)
 	openAIStreamServiceTierMarker = []byte(`"service_tier"`)
+	openAIStreamImageTypeMarker   = []byte(`"image_generation`)
+	openAIStreamImageB64Marker    = []byte(`"b64_json"`)
+	openAIStreamImageCountMarker  = []byte(`"image_count"`)
+	openAIStreamImageURLMarker    = []byte(`"url":`)
 )
 
 // Observe records detail when ok is true, allowing the final stream usage to win.
+// Image snapshots use the largest observed count; per-image completion events
+// are accumulated by ObserveOpenAIStream.
 func (b *StreamUsageBuffer) Observe(detail usage.Detail, ok bool) {
+	b.observe(detail, ok, true)
+}
+
+func (b *StreamUsageBuffer) observe(detail usage.Detail, ok bool, replaceUsage bool) {
 	if b == nil || !ok {
 		return
 	}
 	responseServiceTier := strings.TrimSpace(detail.ResponseServiceTier)
-	if responseServiceTier == "" || hasNonZeroTokenUsage(detail) {
+	imageCount := detail.ImageCount
+	detail.ImageCount = 0
+	if replaceUsage {
 		preservedTier := b.detail.ResponseServiceTier
 		b.detail = detail
 		if b.detail.ResponseServiceTier == "" {
 			b.detail.ResponseServiceTier = preservedTier
 		}
-	} else {
+	} else if responseServiceTier != "" {
 		b.detail.ResponseServiceTier = responseServiceTier
 	}
+	b.imageSnapshotCount = max(b.imageSnapshotCount, imageCount)
+	b.detail.ImageCount = max(b.imageSnapshotCount, b.imageCompletedCount)
 	b.ok = true
 }
 
-// ObserveOpenAIStream records response-tier state and the latest usage from an
-// OpenAI-style stream while avoiding JSON parsing for irrelevant chunks.
+func saturatingImageCountSum(total, count int64) int64 {
+	if total < 0 {
+		total = 0
+	}
+	if count <= 0 {
+		return total
+	}
+	if total > math.MaxInt64-count {
+		return math.MaxInt64
+	}
+	return total + count
+}
+
+// ObserveOpenAIStream records response-tier state, image-generation events, and
+// the latest usage from an OpenAI-style stream while avoiding JSON parsing for
+// irrelevant chunks.
 func (b *StreamUsageBuffer) ObserveOpenAIStream(line []byte) {
 	if b == nil {
 		return
@@ -494,7 +526,11 @@ func (b *StreamUsageBuffer) ObserveOpenAIStream(line []byte) {
 	hasUsageCandidate := bytes.Contains(payload, openAIStreamUsageMarker)
 	needTier := b.detail.ResponseServiceTier == "" || hasUsageCandidate
 	hasTierCandidate := needTier && bytes.Contains(payload, openAIStreamServiceTierMarker)
-	if !hasUsageCandidate && !hasTierCandidate {
+	hasImageCandidate := bytes.Contains(payload, openAIStreamImageTypeMarker) ||
+		bytes.Contains(payload, openAIStreamImageB64Marker) ||
+		bytes.Contains(payload, openAIStreamImageCountMarker) ||
+		bytes.Contains(payload, openAIStreamImageURLMarker)
+	if !hasUsageCandidate && !hasTierCandidate && !hasImageCandidate {
 		return
 	}
 	if !gjson.ValidBytes(payload) {
@@ -510,10 +546,24 @@ func (b *StreamUsageBuffer) ObserveOpenAIStream(line []byte) {
 			usageOK = true
 		}
 	}
+	imageCount := int64(0)
+	completedImageEvent := false
+	if hasImageCandidate {
+		imageCount = responseImageGenerationCallCount(payload)
+		completedImageEvent = gjson.GetBytes(payload, "type").String() == "image_generation.completed" && imageCount > 0
+		if !completedImageEvent {
+			detail.ImageCount = imageCount
+		}
+	}
 	if hasTierCandidate {
 		detail.ResponseServiceTier = extractResponseServiceTierFromValidJSON(payload)
 	}
-	b.Observe(detail, usageOK || detail.ResponseServiceTier != "")
+	b.observe(detail, usageOK || detail.ResponseServiceTier != "" || detail.ImageCount != 0, usageOK)
+	if completedImageEvent {
+		b.imageCompletedCount = saturatingImageCountSum(b.imageCompletedCount, imageCount)
+		b.detail.ImageCount = max(b.imageSnapshotCount, b.imageCompletedCount)
+		b.ok = true
+	}
 }
 
 // Publish emits the latest observed usage detail, if any.
@@ -535,35 +585,94 @@ func (b *StreamUsageBuffer) Detail() (usage.Detail, bool) {
 
 func ParseCodexUsage(data []byte) (usage.Detail, bool) {
 	responseServiceTier := extractResponseServiceTier(data)
+	imageCount := responseImageGenerationCallCount(data)
 	usageNode := gjson.ParseBytes(data).Get("response.usage")
 	if !hasOpenAIStyleUsageTokenFields(usageNode) {
-		if responseServiceTier == "" {
+		if imageCount == 0 && responseServiceTier == "" {
 			return usage.Detail{}, false
 		}
-		return usage.Detail{ResponseServiceTier: responseServiceTier}, true
+		return usage.Detail{ResponseServiceTier: responseServiceTier, ImageCount: imageCount}, true
 	}
 	detail := parseOpenAIStyleUsageNode(usageNode)
 	detail.ResponseServiceTier = responseServiceTier
+	detail.ImageCount = imageCount
 	return detail, true
 }
 
 func ParseCodexImageToolUsage(data []byte) (usage.Detail, bool) {
+	imageCount := responseImageGenerationCallCount(data)
 	usageNode := gjson.ParseBytes(data).Get("response.tool_usage.image_gen")
 	if !hasOpenAIStyleUsageTokenFields(usageNode) {
-		return usage.Detail{}, false
+		if imageCount == 0 {
+			return usage.Detail{}, false
+		}
+		return usage.Detail{ImageCount: imageCount}, true
 	}
-	return parseOpenAIStyleUsageNode(usageNode), true
+	detail := parseOpenAIStyleUsageNode(usageNode)
+	detail.ImageCount = imageCount
+	return detail, true
 }
 
 func ParseOpenAIUsage(data []byte) usage.Detail {
 	responseServiceTier := extractResponseServiceTier(data)
+	imageCount := responseImageGenerationCallCount(data)
 	usageNode := gjson.ParseBytes(data).Get("usage")
 	if !hasOpenAIStyleUsageTokenFields(usageNode) {
-		return usage.Detail{ResponseServiceTier: responseServiceTier}
+		return usage.Detail{ResponseServiceTier: responseServiceTier, ImageCount: imageCount}
 	}
 	detail := parseOpenAIStyleUsageNode(usageNode)
 	detail.ResponseServiceTier = responseServiceTier
+	detail.ImageCount = imageCount
 	return detail
+}
+
+func responseImageGenerationCallCount(data []byte) int64 {
+	root := gjson.ParseBytes(data)
+	count := int64(0)
+	for _, path := range []string{"response.output", "output"} {
+		output := root.Get(path)
+		if !output.IsArray() {
+			continue
+		}
+		for _, item := range output.Array() {
+			if item.Get("type").String() == "image_generation_call" && strings.TrimSpace(item.Get("result").String()) != "" {
+				count++
+			}
+		}
+		if count > 0 {
+			return count
+		}
+	}
+	items := root.Get("data")
+	if items.IsArray() {
+		for _, item := range items.Array() {
+			if strings.TrimSpace(item.Get("b64_json").String()) != "" || strings.TrimSpace(item.Get("url").String()) != "" {
+				count++
+			}
+		}
+		if count > 0 {
+			return count
+		}
+	}
+	if root.Get("type").String() == "image_generation.completed" {
+		if strings.TrimSpace(root.Get("b64_json").String()) != "" || strings.TrimSpace(root.Get("url").String()) != "" {
+			return 1
+		}
+	}
+	for _, path := range []string{"response.tool_usage.image_gen.images", "response.tool_usage.image_gen.image_count", "response.tool_usage.image_gen.count", "image_count"} {
+		if value := root.Get(path); value.Exists() {
+			if value.IsArray() {
+				if n := int64(len(value.Array())); n > 0 {
+					return n
+				}
+				continue
+			}
+			if n := value.Int(); n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
 }
 
 func hasOpenAIStyleUsageTokenFields(usageNode gjson.Result) bool {
@@ -672,15 +781,17 @@ func ParseOpenAIStreamUsage(line []byte) (usage.Detail, bool) {
 		return usage.Detail{}, false
 	}
 	responseServiceTier := extractResponseServiceTier(payload)
+	imageCount := responseImageGenerationCallCount(payload)
 	usageNode := gjson.GetBytes(payload, "usage")
 	if !hasOpenAIStyleUsageTokenFields(usageNode) {
-		if responseServiceTier == "" {
+		if responseServiceTier == "" && imageCount == 0 {
 			return usage.Detail{}, false
 		}
-		return usage.Detail{ResponseServiceTier: responseServiceTier}, true
+		return usage.Detail{ResponseServiceTier: responseServiceTier, ImageCount: imageCount}, true
 	}
 	detail := parseOpenAIStyleUsageNode(usageNode)
 	detail.ResponseServiceTier = responseServiceTier
+	detail.ImageCount = imageCount
 	return detail, true
 }
 

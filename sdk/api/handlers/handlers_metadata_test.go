@@ -132,6 +132,16 @@ func TestSetServiceTierMetadataExtractsValue(t *testing.T) {
 	}
 }
 
+func TestSetServiceTierMetadataMapsFastSpeed(t *testing.T) {
+	meta := make(map[string]any)
+
+	setServiceTierMetadata(meta, []byte(`{"speed":"fast"}`))
+
+	if gotServiceTier := meta[coreexecutor.ServiceTierMetadataKey]; gotServiceTier != "priority" {
+		t.Fatalf("ServiceTierMetadataKey = %v, want %q", gotServiceTier, "priority")
+	}
+}
+
 func TestSetServiceTierMetadataDefaultsWhenMissing(t *testing.T) {
 	meta := make(map[string]any)
 

@@ -248,12 +248,12 @@ func setServiceTierMetadata(meta map[string]any, rawJSON []byte) {
 		return
 	}
 	serviceTier := coreusage.AutoServiceTier
-	node := gjson.GetBytes(rawJSON, "service_tier")
-	if node.Exists() {
-		value := strings.TrimSpace(node.String())
-		if value != "" {
+	if node := gjson.GetBytes(rawJSON, "service_tier"); node.Exists() {
+		if value := strings.TrimSpace(node.String()); value != "" {
 			serviceTier = value
 		}
+	} else if speed := strings.ToLower(strings.TrimSpace(gjson.GetBytes(rawJSON, "speed").String())); speed == "fast" {
+		serviceTier = "priority"
 	}
 	meta[coreexecutor.ServiceTierMetadataKey] = serviceTier
 }

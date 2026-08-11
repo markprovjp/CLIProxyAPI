@@ -162,6 +162,53 @@ func TestResponsesWebsocketHomeSelectedAuthCallbackPinsAndReusesFirstSelection(t
 	}
 }
 
+// TestResponsesWebsocketRejectsOversizedClientMessage pins the per-message
+// read limit: gorilla's default is unbounded, so without conn.SetReadLimit a
+// client can push an arbitrarily large message into memory. The oversized
+// message must never be processed (no response events) and the connection
+// must close instead.
+func TestResponsesWebsocketRejectsOversizedClientMessage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	dispatcher := &homeResponsesWebsocketDispatcher{}
+	executor := &homeResponsesWebsocketExecutor{}
+	manager := coreauth.NewManager(nil, nil, nil)
+	manager.SetConfig(&internalconfig.Config{Home: internalconfig.HomeConfig{Enabled: true}})
+	manager.PublishHomeDispatch(dispatcher, executionregistry.New(), 1)
+	manager.RegisterExecutor(executor)
+	registry.GetGlobalRegistry().RegisterClient("home-responses-websocket-auth", "codex", []*registry.ModelInfo{{ID: "gpt-5.4"}})
+
+	base := handlers.NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, manager)
+	h := NewOpenAIResponsesAPIHandler(base)
+	router := gin.New()
+	router.GET("/v1/responses/ws", h.ResponsesWebsocket)
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	wsURL := "ws" + strings.TrimPrefix(server.URL, "http") + "/v1/responses/ws"
+	conn, _, errDial := websocket.DefaultDialer.Dial(wsURL, nil)
+	if errDial != nil {
+		t.Fatalf("dial websocket: %v", errDial)
+	}
+	defer func() {
+		if errClose := conn.Close(); errClose != nil {
+			t.Errorf("close websocket: %v", errClose)
+		}
+	}()
+
+	oversized := `{"type":"response.create","model":"gpt-5.4","input":"` +
+		strings.Repeat("a", int(handlers.MaxRequestBodyBytes)+1) +
+		`"}`
+	if errWrite := conn.WriteMessage(websocket.TextMessage, []byte(oversized)); errWrite != nil {
+		t.Fatalf("write oversized websocket request: %v", errWrite)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, payload, errRead := conn.ReadMessage()
+	if errRead == nil {
+		t.Fatalf("oversized message was accepted, got response: %s", payload[:min(len(payload), 200)])
+	}
+}
+
 func TestWebsocketReplayCloseRequiresTypedSignal(t *testing.T) {
 	matched, payload := websocketClosePayloadForUpstreamError(responsesWebsocketHTTPReplayRequiredError())
 	if !matched || len(payload) == 0 {

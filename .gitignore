@@ -27,6 +27,9 @@ static/*
 auths/*
 /auths
 !auths/.gitkeep
+/cpa-key-policy-state.json*
+/key-policy-state.json*
+/*.secret
 
 # Documentation
 docs/*
@@ -36,6 +39,8 @@ GEMINI.md
 AGENTS.override.md
 
 # Tooling metadata
+/tasks/
+/tmp/
 .vscode/*
 .worktrees/
 .codex/*

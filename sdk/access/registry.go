@@ -64,6 +64,18 @@ func UnregisterProvider(typ string) {
 	registryMu.Unlock()
 }
 
+// RegisteredProvider returns the provider registered for typ, ignoring any active exclusive provider.
+func RegisteredProvider(typ string) Provider {
+	normalizedType := strings.TrimSpace(typ)
+	if normalizedType == "" {
+		return nil
+	}
+	registryMu.RLock()
+	provider := registry[normalizedType]
+	registryMu.RUnlock()
+	return provider
+}
+
 // SetExclusiveProvider restricts RegisteredProviders to a single provider key when present.
 func SetExclusiveProvider(typ string) {
 	normalizedType := strings.TrimSpace(typ)

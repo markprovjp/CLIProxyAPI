@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/thinking"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
@@ -61,7 +60,7 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	body, _ = sjson.DeleteBytes(body, "stream_options")
 	body = helps.SetStringIfDifferent(body, "model", baseModel)
 	body = normalizeCodexInstructions(body)
-	if e.cfg == nil || e.cfg.DisableImageGeneration == config.DisableImageGenerationOff {
+	if shouldEnsureImageGenerationTool(ctx, e.cfg) {
 		body = ensureImageGenerationTool(body, baseModel, auth, opts.Headers)
 	}
 	body = sanitizeOpenAIResponsesReasoningEncryptedContent(ctx, "codex executor", body)
@@ -174,15 +173,15 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 					collectCodexOutputItemDone(data, outputItemsByIndex, &outputItemsFallback)
 				case "response.completed", "response.incomplete":
 					terminalSuccess = true
-					if detail, ok := helps.ParseCodexUsage(data); ok {
+					completedData := patchCodexCompletedOutput(data, outputItemsByIndex, outputItemsFallback)
+					if detail, ok := helps.ParseCodexUsage(completedData); ok {
 						reporter.Publish(ctx, detail)
 					}
-					publishCodexImageToolUsage(ctx, reporter, body, data)
-					data = patchCodexCompletedOutput(data, outputItemsByIndex, outputItemsFallback)
+					publishCodexImageToolUsage(ctx, reporter, body, completedData)
 					if eventType == "response.completed" {
-						cacheCodexReasoningReplayFromCompleted(replayScope, data)
+						cacheCodexReasoningReplayFromCompleted(replayScope, completedData)
 					}
-					translatedLine = append([]byte("data: "), data...)
+					translatedLine = append([]byte("data: "), completedData...)
 				}
 			}
 

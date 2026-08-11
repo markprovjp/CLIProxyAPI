@@ -8,6 +8,7 @@ import (
 
 	configaccess "github.com/router-for-me/CLIProxyAPI/v7/internal/access/config_access"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
 	sdkaccess "github.com/router-for-me/CLIProxyAPI/v7/sdk/access"
 	log "github.com/sirupsen/logrus"
 )
@@ -23,6 +24,9 @@ func ReconcileProviders(oldCfg, newCfg *config.Config, existing []sdkaccess.Prov
 	}
 
 	result = sdkaccess.RegisteredProviders()
+	if walletProvider := sdkaccess.RegisteredProvider(keypolicy.AccessProviderType); walletProvider != nil && !providerListContains(result, keypolicy.AccessProviderType) {
+		result = append([]sdkaccess.Provider{walletProvider}, result...)
+	}
 
 	existingMap := make(map[string]sdkaccess.Provider, len(existing))
 	for _, provider := range existing {
@@ -109,6 +113,15 @@ func identifierFromProvider(provider sdkaccess.Provider) string {
 		return ""
 	}
 	return strings.TrimSpace(provider.Identifier())
+}
+
+func providerListContains(providers []sdkaccess.Provider, id string) bool {
+	for _, provider := range providers {
+		if strings.EqualFold(identifierFromProvider(provider), id) {
+			return true
+		}
+	}
+	return false
 }
 
 func providerInstanceEqual(a, b sdkaccess.Provider) bool {

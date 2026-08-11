@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/misc"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/runtime/executor/helps"
@@ -424,6 +425,13 @@ func isCodexResponsesLiteRequest(body []byte, headers http.Header) bool {
 	return value.Type == gjson.True || value.Type == gjson.String && strings.EqualFold(strings.TrimSpace(value.String()), "true")
 }
 
+func shouldEnsureImageGenerationTool(ctx context.Context, cfg *config.Config) bool {
+	if keypolicy.SuppressImplicitImageGenerationFromContext(ctx) {
+		return false
+	}
+	return cfg == nil || cfg.DisableImageGeneration == config.DisableImageGenerationOff
+}
+
 func ensureImageGenerationTool(body []byte, baseModel string, auth *cliproxyauth.Auth, headers http.Header) []byte {
 	if isCodexResponsesLiteRequest(body, headers) {
 		return body
@@ -477,6 +485,7 @@ func publishCodexImageToolUsage(ctx context.Context, reporter *helps.UsageReport
 	if !ok {
 		return
 	}
+	detail.ImageCount = 0
 	reporter.EnsurePublished(ctx)
 	reporter.PublishAdditionalModel(ctx, codexImageGenerationToolModel(body), detail)
 }

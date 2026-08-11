@@ -19,6 +19,7 @@ import (
 	managementHandlers "github.com/router-for-me/CLIProxyAPI/v7/internal/api/handlers/management"
 	claudemodels "github.com/router-for-me/CLIProxyAPI/v7/internal/client/claude/models"
 	proxyconfig "github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
 	internallogging "github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/redisqueue"
@@ -575,7 +576,7 @@ func TestCodexAlphaSearchForwardsRequest(t *testing.T) {
 	}
 	traceID := rr.Header().Get(internallogging.CPATraceIDHeader)
 	parts := strings.Split(traceID, "-")
-	if len(parts) != 3 || parts[1] != credential.Index || len(parts[2]) != 8 {
+	if len(parts) != 3 || parts[1] != credential.Index || len(parts[2]) != 32 {
 		t.Fatalf("trace ID = %q, want timestamp-%s-requestID", traceID, credential.Index)
 	}
 	if _, errParse := time.Parse("20060102150405", parts[0]); errParse != nil {
@@ -1250,6 +1251,173 @@ func TestOAuthCallbackRouteSkipsManagementKeyMiddleware(t *testing.T) {
 	}
 }
 
+func TestWalletPanelUsesEmbeddedResourceWithoutReplacingManagementShell(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "test-management-key")
+	staticDir := t.TempDir()
+	t.Setenv("MANAGEMENT_STATIC_PATH", staticDir)
+	if err := os.WriteFile(filepath.Join(staticDir, "management.html"), []byte(`<!doctype html><title>CLI Proxy API Management Center</title><button id="cpa-wallet-nav">Proxy Key Wallet</button>`), 0o600); err != nil {
+		t.Fatalf("write management shell: %v", err)
+	}
+
+	server := newTestServer(t)
+	noAuthReq := httptest.NewRequest(http.MethodGet, "/v0/management/wallet-panel", nil)
+	noAuthRR := httptest.NewRecorder()
+	server.engine.ServeHTTP(noAuthRR, noAuthReq)
+	if noAuthRR.Code != http.StatusUnauthorized {
+		t.Fatalf("wallet panel no-auth status = %d, want %d body=%s", noAuthRR.Code, http.StatusUnauthorized, noAuthRR.Body.String())
+	}
+
+	authReq := httptest.NewRequest(http.MethodGet, "/v0/management/wallet-panel", nil)
+	authReq.Header.Set("Authorization", "Bearer test-management-key")
+	authRR := httptest.NewRecorder()
+	server.engine.ServeHTTP(authRR, authReq)
+	if authRR.Code != http.StatusOK {
+		t.Fatalf("embedded wallet panel status = %d, want %d body=%s", authRR.Code, http.StatusOK, authRR.Body.String())
+	}
+	if !strings.Contains(authRR.Body.String(), "Proxy Key Wallet") {
+		t.Fatalf("embedded wallet panel body missing title: %s", authRR.Body.String())
+	}
+
+	const localWallet = `<!doctype html><title>Local Wallet Override</title>`
+	if err := os.WriteFile(filepath.Join(staticDir, "wallet.html"), []byte(localWallet), 0o600); err != nil {
+		t.Fatalf("write wallet override: %v", err)
+	}
+	overrideReq := httptest.NewRequest(http.MethodGet, "/v0/management/wallet-panel", nil)
+	overrideReq.Header.Set("Authorization", "Bearer test-management-key")
+	overrideRR := httptest.NewRecorder()
+	server.engine.ServeHTTP(overrideRR, overrideReq)
+	if overrideRR.Code != http.StatusOK || !strings.Contains(overrideRR.Body.String(), "Local Wallet Override") {
+		t.Fatalf("wallet override response status=%d body=%s", overrideRR.Code, overrideRR.Body.String())
+	}
+
+	shellReq := httptest.NewRequest(http.MethodGet, "/management.html", nil)
+	shellRR := httptest.NewRecorder()
+	server.engine.ServeHTTP(shellRR, shellReq)
+	if shellRR.Code != http.StatusOK {
+		t.Fatalf("management shell status = %d, want %d body=%s", shellRR.Code, http.StatusOK, shellRR.Body.String())
+	}
+	if !strings.Contains(shellRR.Body.String(), "CLI Proxy API Management Center") || !strings.Contains(shellRR.Body.String(), "cpa-wallet-nav") {
+		t.Fatalf("management shell missing CPA title or wallet nav injection: %s", shellRR.Body.String())
+	}
+}
+
+func TestKeyPolicyModelAllowlistBlocksBeforeUpstream(t *testing.T) {
+	m, err := keypolicy.NewManager(filepath.Join(t.TempDir(), "key-policy-state.json"), keypolicy.WithSecret([]byte("api-test-secret-0123456789abcdef")))
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	secret, kp, err := m.GenerateKey(context.Background(), keypolicy.CreateKeyRequest{Owner: "test-owner", Name: "model-locked", Models: []string{"gpt-4o"}})
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	if kp.ID == "" {
+		t.Fatal("generated key id = empty")
+	}
+
+	t.Cleanup(func() { sdkaccess.UnregisterProvider(keypolicy.AccessProviderType) })
+	server := newTestServerWithOptions(t, WithKeyPolicyManager(m))
+	server.accessManager.SetProviders([]sdkaccess.Provider{keypolicy.NewAccessProvider(m)})
+	executor := &codexSearchCaptureExecutor{}
+	server.handlers.AuthManager.RegisterExecutor(executor)
+	credential := &auth.Auth{ID: "codex-auth", Provider: "codex", Status: auth.StatusActive, Metadata: map[string]any{"access_token": "codex-token"}}
+	if _, err := server.handlers.AuthManager.Register(context.Background(), credential); err != nil {
+		t.Fatalf("register Codex auth: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/alpha/search", strings.NewReader(`{"model":"claude-3-5-sonnet","query":"test"}`))
+	req.Header.Set("Authorization", "Bearer "+secret)
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	server.engine.ServeHTTP(rr, req)
+
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusForbidden, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), "model_not_allowed") {
+		t.Fatalf("body missing model_not_allowed: %s", rr.Body.String())
+	}
+	if executor.httpCalls != 0 {
+		t.Fatalf("upstream calls = %d, want 0", executor.httpCalls)
+	}
+	if got := rr.Header().Get(internallogging.CPATraceIDHeader); got != "" {
+		t.Fatalf("trace ID = %q, want empty before upstream selection", got)
+	}
+}
+
+func TestWalletKeyAuthenticatesThroughServerAuth(t *testing.T) {
+	m, err := keypolicy.NewManager(filepath.Join(t.TempDir(), "key-policy-state.json"), keypolicy.WithSecret([]byte("api-test-secret-0123456789abcdef")))
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	if _, err := m.SetRate(context.Background(), keypolicy.Rate{PerToken: 1}, "", ""); err != nil {
+		t.Fatalf("SetRate: %v", err)
+	}
+	secret, kp, err := m.GenerateKey(context.Background(), keypolicy.CreateKeyRequest{Owner: "test-owner", Tokens: 1_000_000})
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	if kp.ID == "" {
+		t.Fatal("generated key id = empty")
+	}
+	t.Cleanup(func() { sdkaccess.UnregisterProvider(keypolicy.AccessProviderType) })
+
+	// The wallet access provider must come from the shared server
+	// construction/reconcile path; no manual accessManager.SetProviders.
+	server := newTestServerWithOptions(t, WithKeyPolicyManager(m))
+
+	getModels := func(t *testing.T, headers map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		rr := httptest.NewRecorder()
+		server.engine.ServeHTTP(rr, req)
+		return rr
+	}
+
+	t.Run("full wallet secret authenticates via bearer", func(t *testing.T) {
+		rr := getModels(t, map[string]string{"Authorization": "Bearer " + secret})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
+		}
+	})
+
+	t.Run("full wallet secret authenticates via X-Api-Key", func(t *testing.T) {
+		rr := getModels(t, map[string]string{"X-Api-Key": secret})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
+		}
+	})
+
+	t.Run("wallet-namespace key that does not verify is invalid credential", func(t *testing.T) {
+		for _, bad := range []string{"qrouter_sk_", "qrouter_sk_notARealFullKey", "cpa_0123456789abcdef0123456789abcdeX"} {
+			rr := getModels(t, map[string]string{"Authorization": "Bearer " + bad})
+			if rr.Code != http.StatusUnauthorized {
+				t.Fatalf("key %q status = %d, want %d body=%s", bad, rr.Code, http.StatusUnauthorized, rr.Body.String())
+			}
+			if !strings.Contains(rr.Body.String(), "Invalid API key") {
+				t.Fatalf("key %q body = %s, want Invalid API key", bad, rr.Body.String())
+			}
+			if strings.Contains(rr.Body.String(), "Missing API key") {
+				t.Fatalf("key %q body = %s, must not be Missing API key", bad, rr.Body.String())
+			}
+		}
+	})
+
+	t.Run("unrelated key stays unhandled by wallet", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req.Header.Set("Authorization", "Bearer not-a-real-key")
+		res, authErr := keypolicy.NewAccessProvider(m).Authenticate(context.Background(), req)
+		if authErr == nil || !sdkaccess.IsAuthErrorCode(authErr, sdkaccess.AuthErrorCodeNotHandled) {
+			t.Fatalf("unrelated key error = %v, want NotHandled", authErr)
+		}
+		if res != nil {
+			t.Fatalf("unrelated key result = %+v, want nil", res)
+		}
+	})
+}
+
 func TestNewServerWithPluginHostInjectsHandlerInterceptors(t *testing.T) {
 	host := pluginhost.New()
 	server := newTestServerWithOptions(t, WithPluginHost(host))
@@ -1393,6 +1561,63 @@ func TestManagementPluginsRouteRegistered(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("delete status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
 	}
+}
+
+func TestManagementCopyKeyRouteRequiresAuthAndServesContract(t *testing.T) {
+	t.Setenv("MANAGEMENT_PASSWORD", "test-management-key")
+
+	m, err := keypolicy.NewManager(filepath.Join(t.TempDir(), "key-policy-state.json"), keypolicy.WithSecret([]byte("api-test-secret-0123456789abcdef")))
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	secret, kp, err := m.GenerateKey(context.Background(), keypolicy.CreateKeyRequest{Owner: "test-owner", Name: "copyable"})
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	t.Cleanup(func() { sdkaccess.UnregisterProvider(keypolicy.AccessProviderType) })
+	server := newTestServerWithOptions(t, WithKeyPolicyManager(m))
+
+	t.Run("missing management key is rejected", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v0/management/key-policies/"+kp.ID+"/copy", nil)
+		rr := httptest.NewRecorder()
+		server.engine.ServeHTTP(rr, req)
+		if rr.Code != http.StatusUnauthorized {
+			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusUnauthorized, rr.Body.String())
+		}
+	})
+
+	t.Run("authenticated copy returns the secret uncached", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v0/management/key-policies/"+kp.ID+"/copy", nil)
+		req.Header.Set("Authorization", "Bearer test-management-key")
+		rr := httptest.NewRecorder()
+		server.engine.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d body=%s", rr.Code, http.StatusOK, rr.Body.String())
+		}
+		if got := rr.Header().Get("Cache-Control"); got != "no-store" {
+			t.Fatalf("Cache-Control = %q, want no-store", got)
+		}
+		var body struct {
+			Available bool   `json:"available"`
+			Secret    string `json:"secret"`
+		}
+		if errUnmarshal := json.Unmarshal(rr.Body.Bytes(), &body); errUnmarshal != nil {
+			t.Fatalf("unmarshal copy response: %v body=%s", errUnmarshal, rr.Body.String())
+		}
+		if !body.Available || body.Secret != secret {
+			t.Fatalf("copy response = %+v, want the created key's secret", body)
+		}
+	})
+
+	t.Run("unknown key id is a JSON not found", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/v0/management/key-policies/does-not-exist/copy", nil)
+		req.Header.Set("Authorization", "Bearer test-management-key")
+		rr := httptest.NewRecorder()
+		server.engine.ServeHTTP(rr, req)
+		if rr.Code != http.StatusNotFound || !strings.Contains(rr.Body.String(), "error") {
+			t.Fatalf("status = %d body=%s, want JSON 404", rr.Code, rr.Body.String())
+		}
+	})
 }
 
 func TestVideosRoutesKeepXAINativeAndExposeOpenAIPrefix(t *testing.T) {

@@ -319,10 +319,14 @@ func captureRequestInfo(c *gin.Context, captureBody bool) (*RequestInfo, error) 
 	// Capture method
 	method := c.Request.Method
 
-	// Capture headers
-	headers := make(map[string][]string)
+	// Capture headers without retaining credentials in RequestInfo.
+	headers := make(map[string][]string, len(c.Request.Header))
 	for key, values := range c.Request.Header {
-		headers[key] = values
+		headerValues := make([]string, len(values))
+		for i, value := range values {
+			headerValues[i] = util.MaskSensitiveHeaderValue(key, value)
+		}
+		headers[key] = headerValues
 	}
 
 	// Capture request body
@@ -423,7 +427,11 @@ func decodeCapturedRequestBody(raw []byte, encoding string) ([]byte, error) {
 }
 
 func decodeCapturedZstdRequestBody(raw []byte) ([]byte, error) {
-	decoder, errNewReader := zstd.NewReader(bytes.NewReader(raw))
+	decoder, errNewReader := zstd.NewReader(
+		bytes.NewReader(raw),
+		zstd.WithDecoderMaxWindow(uint64(maxDeferredErrorRequestBodyBytes)),
+		zstd.WithDecoderMaxMemory(uint64(maxDeferredErrorRequestBodyBytes)),
+	)
 	if errNewReader != nil {
 		return nil, fmt.Errorf("failed to create zstd request decoder: %w", errNewReader)
 	}
@@ -437,7 +445,11 @@ func decodeCapturedZstdRequestBody(raw []byte) ([]byte, error) {
 }
 
 func decodeCapturedZstdRequestBodyWithLimit(raw []byte, limit int64) ([]byte, bool, error) {
-	decoder, errNewReader := zstd.NewReader(bytes.NewReader(raw))
+	decoder, errNewReader := zstd.NewReader(
+		bytes.NewReader(raw),
+		zstd.WithDecoderMaxWindow(uint64(maxDeferredErrorRequestBodyBytes)),
+		zstd.WithDecoderMaxMemory(uint64(maxDeferredErrorRequestBodyBytes)),
+	)
 	if errNewReader != nil {
 		return nil, false, fmt.Errorf("failed to create zstd request decoder: %w", errNewReader)
 	}

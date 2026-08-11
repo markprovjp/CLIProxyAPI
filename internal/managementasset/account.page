@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kiểm tra mức sử dụng · QRouter</title>
+  <style>
+    :root{color-scheme:dark;--bg:#090b0d;--surface:#111519;--surface-strong:#171c21;--surface-soft:#0d1013;--line:#293139;--line-soft:#20262c;--text:#f3f6f4;--muted:#98a39e;--subtle:#6f7a75;--accent:#45d89a;--accent-strong:#22ba79;--accent-soft:#102c21;--blue:#76a9ff;--blue-soft:#14233a;--amber:#f2b866;--amber-soft:#332615;--danger:#ff858f;--danger-soft:#35191d;--track:#252d33;--radius:18px;--radius-sm:12px;--shadow:0 20px 60px rgba(0,0,0,.2);font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-feature-settings:"tnum","lnum"}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;min-width:320px;min-height:100vh;background:var(--bg);color:var(--text);font-size:15px;line-height:1.55}
+    button,input{font:inherit}
+    button{touch-action:manipulation}
+    [hidden]{display:none!important}
+    .skip-link{position:fixed;z-index:100;top:10px;left:10px;transform:translateY(-150%);background:var(--text);color:var(--bg);padding:9px 12px;border-radius:8px;text-decoration:none;font-weight:750}
+    .skip-link:focus{transform:none}
+    .shell{width:min(1220px,calc(100% - 32px));margin:0 auto}
+    .topbar{min-height:68px;border-bottom:1px solid var(--line-soft);display:flex;align-items:center;justify-content:space-between;gap:18px}
+    .brand{display:flex;align-items:center;gap:11px;font-weight:780;letter-spacing:-.01em}
+    .mark{width:34px;height:34px;border:1px solid #69e8b2;background:var(--accent);color:#07120d;border-radius:10px;display:grid;place-items:center;font-weight:900;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+    .trust-pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:7px 11px;font-size:12px}
+    .trust-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px rgba(69,216,154,.1)}
+    main{padding:54px 0 76px}
+    .eyebrow{color:var(--accent);font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+    .muted{color:var(--muted)}
+    .login-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:clamp(34px,7vw,92px);align-items:center;min-height:calc(100vh - 198px)}
+    .hero-copy{max-width:700px}
+    .hero-copy h1{max-width:680px;margin:14px 0 18px;font-size:clamp(42px,6.4vw,76px);line-height:.98;letter-spacing:-.06em;font-weight:780}
+    .hero-copy>p{max-width:620px;margin:0;color:var(--muted);font-size:17px;line-height:1.7}
+    .feature-list{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .feature-list li{border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:13px}
+    .feature-list strong{display:block;color:var(--text);margin-bottom:3px;font-size:14px}
+    .login-panel{border:1px solid var(--line);background:var(--surface);border-radius:22px;padding:26px;box-shadow:var(--shadow)}
+    .panel-kicker{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}
+    .panel-kicker span:last-child{color:var(--accent)}
+    .login-panel h2{margin:20px 0 7px;font-size:27px;line-height:1.1;letter-spacing:-.035em}
+    .login-panel>p{margin:0 0 22px;color:var(--muted)}
+    .field-label{display:block;color:var(--text);font-size:13px;font-weight:720;margin-bottom:7px}
+    .key-control{display:grid;grid-template-columns:minmax(0,1fr) auto;border:1px solid var(--line);background:var(--surface-soft);border-radius:12px;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+    .key-control:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(69,216,154,.12)}
+    .key-input{min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:13px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+    .key-input::placeholder{color:var(--subtle)}
+    .reveal-button{border:0;border-left:1px solid var(--line);background:transparent;color:var(--muted);padding:0 13px;cursor:pointer;font-size:12px;font-weight:700}
+    .reveal-button:hover{color:var(--text);background:var(--surface-strong)}
+    .button{min-height:44px;border:1px solid var(--line);background:var(--surface-strong);color:var(--text);border-radius:10px;padding:0 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:720;transition:background .15s,border-color .15s,color .15s,transform .15s}
+    .button:hover{border-color:#3a454e;background:#1d242a}
+    .button:active{transform:translateY(1px)}
+    .button.primary{width:100%;margin-top:12px;border-color:var(--accent);background:var(--accent);color:#06130d}
+    .button.primary:hover{background:#58e3a8}
+    .button.ghost{background:transparent}
+    .button:disabled{cursor:not-allowed;opacity:.58;transform:none}
+    .button:focus-visible,.reveal-button:focus-visible,.key-input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    .form-status{margin-top:12px;border:1px solid var(--line);background:var(--surface-soft);border-radius:10px;padding:10px 12px;color:var(--muted);font-size:13px}
+    .form-status.error{border-color:#6a3038;background:var(--danger-soft);color:#ffc3c8}
+    .trust-copy{margin-top:18px;border-top:1px solid var(--line-soft);padding-top:16px;display:grid;gap:8px;color:var(--muted);font-size:12px}
+    .trust-copy span{display:flex;gap:8px;align-items:flex-start}
+    .trust-copy i{width:16px;height:16px;border:1px solid #316448;color:var(--accent);border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;flex:0 0 16px;margin-top:1px}
+    .dashboard{display:none}
+    .dashboard.show{display:block}
+    .account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:22px}
+    .identity-line{display:flex;align-items:center;gap:11px;flex-wrap:wrap;margin-top:7px}
+    .identity-line h1{margin:0;font-size:clamp(30px,4vw,48px);line-height:1.05;letter-spacing:-.045em}
+    .key-meta{margin-top:8px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+    .status-pill{min-height:28px;border:1px solid #316448;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px;display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:800;text-transform:capitalize}
+    .status-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+    .status-pill.bad{border-color:#71343b;background:var(--danger-soft);color:var(--danger)}
+    .account-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    .checked-line{margin-top:8px;color:var(--muted);font-size:12px;text-align:right}
+    .alerts{display:grid;gap:9px;margin-bottom:14px}
+    .alert{border:1px solid #6b542f;background:var(--amber-soft);color:#ffe0ad;border-radius:12px;padding:13px 15px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;align-items:start}
+    .alert:before{content:"!";width:23px;height:23px;border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:12px}
+    .alert strong{display:block;color:inherit;font-size:13px}
+    .alert p{margin:2px 0 0;color:inherit;opacity:.84;font-size:12px}
+    .alert.critical,.alert.exhausted{border-color:#71343b;background:var(--danger-soft);color:#ffc2c8}
+    .metric-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+    .metric-card{min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:15px}
+    .metric-label{color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em}
+    .metric-value{margin-top:10px;font-size:clamp(23px,2.6vw,32px);line-height:1;font-weight:780;letter-spacing:-.04em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .metric-sub{margin-top:7px;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .overview-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,.8fr);gap:14px;margin-top:14px}
+    .section{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);overflow:hidden}
+    .section-head{min-height:62px;border-bottom:1px solid var(--line-soft);padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+    .section-head h2{margin:0;font-size:16px;letter-spacing:-.015em}
+    .section-head p{margin:3px 0 0;color:var(--muted);font-size:12px}
+    .section-meta{color:var(--muted);font-size:12px;text-align:right}
+    .section-body{padding:18px}
+    .quota-layout{display:grid;grid-template-columns:150px minmax(0,1fr);gap:22px;align-items:center}
+    .quota-ring{--quota-angle:0deg;width:138px;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--accent) var(--quota-angle),var(--track) 0);display:grid;place-items:center;position:relative}
+    .quota-ring:after{content:"";position:absolute;inset:12px;border-radius:50%;background:var(--surface)}
+    .quota-ring-content{position:relative;z-index:1;text-align:center}
+    .quota-ring strong{display:block;font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+    .quota-ring span{display:block;margin-top:5px;color:var(--muted);font-size:11px}
+    .quota-summary{display:grid;gap:15px}
+    .quota-status{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+    .quota-status strong{font-size:18px;letter-spacing:-.02em}
+    .quota-status span{color:var(--muted);font-size:12px;text-align:right}
+    .progress{height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+    .progress i{display:block;width:0;height:100%;border-radius:inherit;background:var(--accent);transition:width .22s ease}
+    .quota-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .quota-stat{border-top:1px solid var(--line-soft);padding-top:10px}
+    .quota-stat span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.07em}
+    .quota-stat strong{display:block;margin-top:5px;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .breakdown-list{display:grid;gap:13px}
+    .breakdown-row{display:grid;grid-template-columns:88px minmax(0,1fr) auto;gap:10px;align-items:center}
+    .breakdown-row>span{color:var(--muted);font-size:12px}
+    .breakdown-track{height:6px;border-radius:999px;background:var(--track);overflow:hidden}
+    .breakdown-track i{display:block;height:100%;min-width:2px;border-radius:inherit;background:var(--blue)}
+    .breakdown-row strong{font-size:12px;font-variant-numeric:tabular-nums}
+    .performance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line-soft)}
+    .performance-stat{min-width:0;background:var(--surface);padding:15px 16px}
+    .performance-stat span{display:block;color:var(--muted);font-size:10px;font-weight:720;letter-spacing:.06em;text-transform:uppercase}
+    .performance-stat strong{display:block;margin-top:7px;font-size:20px;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+    .performance-stat small{display:block;margin-top:4px;color:var(--subtle);font-size:11px}
+    .section-stack{display:grid;gap:14px;margin-top:14px}
+    .access-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+    .access-block{min-width:0;padding:17px 18px;border-bottom:1px solid var(--line-soft)}
+    .access-block:nth-child(odd){border-right:1px solid var(--line-soft)}
+    .access-block:nth-last-child(-n+2){border-bottom:0}
+    .access-label{color:var(--muted);font-size:11px;font-weight:720;text-transform:uppercase;letter-spacing:.07em}
+    .access-value{margin-top:8px;color:var(--text);font-size:13px;font-weight:660;overflow-wrap:anywhere}
+    .chips{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px}
+    .chip{border:1px solid var(--line);background:var(--surface-soft);color:var(--muted);border-radius:999px;padding:4px 8px;font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .image-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line-soft)}
+    .image-stat{padding:14px 16px;border-right:1px solid var(--line-soft)}
+    .image-stat:last-child{border-right:0}
+    .image-stat span{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+    .image-stat strong{display:block;margin-top:6px;font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .model-list{display:grid}
+    .model-row{padding:15px 18px;border-bottom:1px solid var(--line-soft);display:grid;grid-template-columns:minmax(190px,1fr) minmax(220px,1.2fr) auto;gap:18px;align-items:center}
+    .model-row:last-child{border-bottom:0}
+    .model-name{min-width:0}
+    .model-name strong{display:block;overflow-wrap:anywhere}
+    .model-name span{display:block;margin-top:3px;color:var(--muted);font-size:11px}
+    .model-share{display:grid;gap:6px}
+    .model-share div{height:6px;border-radius:999px;background:var(--track);overflow:hidden}
+    .model-share i{display:block;height:100%;border-radius:inherit;background:var(--blue)}
+    .model-share span{color:var(--muted);font-size:11px}
+    .model-tokens{text-align:right;font-variant-numeric:tabular-nums}
+    .model-tokens strong{display:block}
+    .model-tokens span{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+    .table-wrap{overflow-x:auto}
+    table{width:100%;border-collapse:collapse;min-width:1120px;text-align:left;font-size:12px}
+    th{background:var(--surface-soft);color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+    th,td{padding:11px 14px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+    tbody tr:last-child td{border-bottom:0}
+    td{color:var(--muted);font-variant-numeric:tabular-nums}
+    td strong{color:var(--text);font-weight:680}
+    .billing{display:inline-flex;border:1px solid var(--line);background:var(--surface-soft);border-radius:999px;padding:2px 7px;color:var(--muted);font-size:10px}
+    .billing.error{border-color:#71343b;background:var(--danger-soft);color:var(--danger)}
+    .empty{padding:34px 18px;text-align:center;color:var(--muted);font-size:13px}
+    .portal-note{margin-top:26px;text-align:center;color:var(--muted);font-size:12px}
+    .toast{position:fixed;z-index:50;left:50%;bottom:24px;transform:translateX(-50%);border:1px solid var(--line);background:#1b2025;color:var(--text);border-radius:10px;padding:10px 14px;box-shadow:0 16px 44px rgba(0,0,0,.35);font-size:13px}
+    .toast.error{border-color:#71343b;background:var(--danger-soft);color:#ffc2c8}
+    @media(max-width:1080px){.metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.overview-grid{grid-template-columns:1fr}.image-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.image-stat:nth-child(3){border-right:0}.image-stat:nth-child(-n+3){border-bottom:1px solid var(--line-soft)}}
+    @media(max-width:900px){.login-layout{grid-template-columns:1fr;min-height:0}.hero-copy{max-width:none}.feature-list{max-width:720px}.account-head{flex-direction:column}.account-actions{justify-content:flex-start}.checked-line{text-align:left}.model-row{grid-template-columns:minmax(180px,1fr) minmax(220px,1fr)}}
+    @media(max-width:760px){.shell{width:min(100% - 24px,1220px)}.topbar{min-height:60px}.trust-pill span:last-child{display:none}main{padding:38px 0 64px}.hero-copy h1{font-size:clamp(38px,12vw,58px)}.hero-copy>p{font-size:15px}.feature-list{grid-template-columns:1fr}.login-panel{padding:20px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.quota-layout{grid-template-columns:1fr}.quota-ring{margin:auto}.quota-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.access-grid{grid-template-columns:1fr}.access-block:nth-child(odd){border-right:0}.access-block:nth-last-child(2){border-bottom:1px solid var(--line-soft)}.image-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.image-stat,.image-stat:nth-child(3){border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}.image-stat:nth-child(even){border-right:0}.image-stat:last-child{grid-column:1/-1;border-right:0;border-bottom:0}.model-row{grid-template-columns:1fr;gap:10px}.model-tokens{text-align:left}.section-head{align-items:flex-start}.section-meta{text-align:left}}
+    @media(max-width:720px){.table-wrap{overflow:visible}table{min-width:0}thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}tbody{display:grid;gap:10px;padding:12px}tbody tr{display:block;border:1px solid var(--line-soft);background:var(--surface-soft);border-radius:12px;padding:10px 12px}td{border:0;padding:6px 0;display:grid;grid-template-columns:minmax(92px,.7fr) minmax(0,1.3fr);gap:12px;align-items:start}td:before{content:attr(data-mobile-label);color:var(--subtle);font-size:10px;font-weight:760;letter-spacing:.06em;text-transform:uppercase}td strong{overflow-wrap:anywhere}}
+    @media(max-width:480px){.metric-grid,.performance-grid{grid-template-columns:1fr}.account-actions{display:grid;width:100%;grid-template-columns:1fr}.button{width:100%}.quota-status{display:grid}.quota-status span{text-align:left}.breakdown-row{grid-template-columns:76px minmax(0,1fr);}.breakdown-row strong{grid-column:2}.image-grid{grid-template-columns:1fr}.image-stat,.image-stat:nth-child(3),.image-stat:nth-child(even){grid-column:auto;border-right:0;border-bottom:1px solid var(--line-soft)}.image-stat:last-child{grid-column:auto}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.button,.key-control,.progress i{transition:none}}
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Bỏ qua phần đầu</a>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><div class="mark" aria-hidden="true">Q</div><span>Khách hàng QRouter</span></div>
+      <div class="trust-pill"><span class="dot" aria-hidden="true"></span><span>Chỉ xem</span><span>Chỉ lưu trong tab này</span></div>
+    </header>
+    <main id="main">
+      <section id="login" class="login-layout" aria-labelledby="login-title">
+        <div class="hero-copy">
+          <div class="eyebrow">Theo dõi mức sử dụng</div>
+          <h1 id="login-title">Biết key đang dùng thế nào, không cần hỏi quản trị viên.</h1>
+          <p>Xem ngân sách còn lại, độ trễ, tốc độ phản hồi, model đã dùng và chính sách truy cập của riêng key này.</p>
+          <ul class="feature-list">
+            <li><strong>Hạn mức rõ ràng</strong>Token đã dùng, đang giữ chỗ và còn lại.</li>
+            <li><strong>Hiệu năng thực tế</strong>Độ trễ trung bình, P95, TTFT và tốc độ sinh token.</li>
+            <li><strong>Quyền truy cập</strong>Model, IP, ngày hết hạn và giới hạn tạo ảnh.</li>
+          </ul>
+        </div>
+        <aside class="login-panel" aria-label="Kiểm tra mức sử dụng">
+          <div class="panel-kicker"><span>Kiểm tra mức sử dụng</span><span>Chỉ đọc</span></div>
+          <h2>Mở bảng theo dõi của key</h2>
+          <p>Dán API key người dùng do quản trị viên QRouter cấp.</p>
+          <form id="check-form">
+            <label class="field-label" for="key">API key người dùng</label>
+            <div class="key-control">
+              <input id="key" class="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="qrouter_sk_… hoặc cpa_…">
+              <button id="toggle-key" class="reveal-button" type="button" aria-pressed="false">Hiện key</button>
+            </div>
+            <button id="check" class="button primary" type="submit">Mở bảng theo dõi</button>
+          </form>
+          <div id="form-status" class="form-status" role="alert" aria-live="polite" hidden></div>
+          <div class="trust-copy">
+            <span><i aria-hidden="true">✓</i>Key chỉ được gửi đến máy chủ QRouter này.</span>
+            <span><i aria-hidden="true">✓</i>Trang này không tạo, đổi, thu hồi hay hiển thị bí mật của key.</span>
+          </div>
+        </aside>
+      </section>
+
+      <section id="dashboard" class="dashboard" aria-labelledby="account-name">
+        <header class="account-head">
+          <div>
+            <div class="eyebrow">Tài khoản API</div>
+            <div class="identity-line"><h1 id="account-name">API key</h1><span id="status" class="status-pill">Đang hoạt động</span></div>
+            <div id="key-meta" class="key-meta"></div>
+          </div>
+          <div>
+            <div class="account-actions">
+              <button id="refresh" class="button" type="button">Làm mới dữ liệu</button>
+              <button id="different" class="button ghost" type="button">Kiểm tra key khác</button>
+            </div>
+            <div id="checked-at" class="checked-line">Chưa kiểm tra</div>
+          </div>
+        </header>
+
+        <div id="alerts" class="alerts" aria-live="polite"></div>
+
+        <section class="metric-grid" aria-label="Tóm tắt mức sử dụng">
+          <article class="metric-card"><div class="metric-label">Yêu cầu hôm nay</div><div id="requests-today" class="metric-value">0</div><div id="requests-today-sub" class="metric-sub">0 trong 1 giờ qua</div></article>
+          <article class="metric-card"><div class="metric-label">Tổng yêu cầu</div><div id="requests-total" class="metric-value">0</div><div id="last-activity" class="metric-sub">Chưa có hoạt động</div></article>
+          <article class="metric-card"><div class="metric-label">Token hôm nay</div><div id="tokens-today" class="metric-value">0</div><div id="tokens-hour" class="metric-sub">0 trong 1 giờ qua</div></article>
+          <article class="metric-card"><div class="metric-label">Token đã dùng</div><div id="tokens-total" class="metric-value">0</div><div id="tokens-reserved" class="metric-sub">0 đang giữ chỗ</div></article>
+          <article class="metric-card"><div class="metric-label">Ngân sách còn lại</div><div id="tokens-remaining" class="metric-value">0</div><div id="quota-percent-card" class="metric-sub">Đã dùng 0%</div></article>
+          <article class="metric-card"><div class="metric-label">Tỷ lệ thành công</div><div id="success-rate" class="metric-value">0%</div><div id="success-rate-sub" class="metric-sub">Chưa có yêu cầu</div></article>
+        </section>
+
+        <div class="overview-grid">
+          <section class="section" aria-labelledby="quota-title">
+            <div class="section-head"><div><h2 id="quota-title">Hạn mức trọn đời</h2><p>Tính cả token đã dùng và đang giữ chỗ.</p></div><div id="quota-label" class="section-meta">Đã dùng 0%</div></div>
+            <div class="section-body quota-layout">
+              <div id="quota-ring" class="quota-ring" aria-label="Phần trăm hạn mức đã dùng"><div class="quota-ring-content"><strong id="quota-ring-value">0%</strong><span>đã dùng</span></div></div>
+              <div class="quota-summary">
+                <div class="quota-status"><strong id="quota-status">Sẵn sàng sử dụng</strong><span id="quota-status-copy">Ngân sách đang khả dụng.</span></div>
+                <div class="progress" aria-hidden="true"><i id="quota-bar"></i></div>
+                <div class="quota-stats">
+                  <div class="quota-stat"><span>Đã dùng</span><strong id="quota-used">0</strong></div>
+                  <div class="quota-stat"><span>Giữ chỗ</span><strong id="quota-reserved">0</strong></div>
+                  <div class="quota-stat"><span>Còn lại</span><strong id="quota-remaining">0</strong></div>
+                  <div class="quota-stat"><span>Giới hạn</span><strong id="quota-limit">0</strong></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" aria-labelledby="performance-title">
+            <div class="section-head"><div><h2 id="performance-title">Hiệu năng</h2><p>Độ trễ từ các yêu cầu đã ghi nhận.</p></div><div id="performance-sample" class="section-meta">Chưa có mẫu</div></div>
+            <div class="performance-grid">
+              <div class="performance-stat"><span>Độ trễ trung bình</span><strong id="avg-latency">—</strong><small>Toàn bộ thời gian phản hồi</small></div>
+              <div class="performance-stat"><span>Độ trễ P95</span><strong id="p95-latency">—</strong><small>95% yêu cầu nhanh hơn mức này</small></div>
+              <div class="performance-stat"><span>TTFT trung bình</span><strong id="avg-ttft">—</strong><small>Thời gian tới token đầu tiên</small></div>
+              <div class="performance-stat"><span>TTFT P95</span><strong id="p95-ttft">—</strong><small>Độ trễ đầu ra ở nhóm chậm</small></div>
+              <div class="performance-stat"><span>Độ trễ P50</span><strong id="p50-latency">—</strong><small>Trung vị của các yêu cầu</small></div>
+              <div class="performance-stat"><span>Tốc độ sinh token</span><strong id="output-speed">—</strong><small>Token đầu ra mỗi giây</small></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="section-stack">
+          <section class="section" aria-labelledby="breakdown-title">
+            <div class="section-head"><div><h2 id="breakdown-title">Cơ cấu token</h2><p>Chi tiết token theo loại đã ghi nhận.</p></div></div>
+            <div id="breakdown" class="section-body breakdown-list"></div>
+          </section>
+
+          <section class="section" aria-labelledby="access-title">
+            <div class="section-head"><div><h2 id="access-title">Quyền truy cập &amp; giới hạn</h2><p>Model, IP, vòng đời key và quyền tạo ảnh.</p></div><div id="access-state" class="section-meta"></div></div>
+            <div class="access-grid">
+              <div class="access-block"><div class="access-label">Model được phép</div><div id="allowed-models" class="chips"></div></div>
+              <div class="access-block"><div class="access-label">Danh sách IP cho phép</div><div id="ip-allowlist" class="chips"></div></div>
+              <div class="access-block"><div class="access-label">Vòng đời key</div><div id="key-lifecycle" class="access-value"></div></div>
+              <div class="access-block"><div class="access-label">Lần đổi cấu hình gần nhất</div><div id="key-updated" class="access-value"></div></div>
+            </div>
+            <div id="image-limits" class="image-grid"></div>
+          </section>
+
+          <section class="section" aria-labelledby="models-title">
+            <div class="section-head"><div><h2 id="models-title">Phân bổ theo model</h2><p>Lưu lượng, token và hiệu năng của từng model.</p></div><div id="model-total" class="section-meta"></div></div>
+            <div id="models" class="model-list"></div>
+          </section>
+
+          <section class="section" aria-labelledby="activity-title">
+            <div class="section-head"><div><h2 id="activity-title">Lịch sử yêu cầu</h2><p>Tối đa 50 bản ghi gần nhất, mới nhất ở trên.</p></div><div id="usage-total" class="section-meta"></div></div>
+            <div id="usage" class="table-wrap"></div>
+          </section>
+        </div>
+
+        <div class="portal-note">Trang này chỉ cho phép xem. API không trả về bí mật của key hoặc ghi chú nội bộ của quản trị viên.</div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = (selector) => document.querySelector(selector);
+      const fmt = (value) => (Number(value) || 0).toLocaleString("vi-VN");
+      const formatPercent = (value) => {
+        const number = Number(value);
+        if (!Number.isFinite(number)) return "0%";
+        return (Math.round(number * 10) / 10).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "%";
+      };
+      const duration = (value) => {
+        const ms = Number(value);
+        if (!Number.isFinite(ms) || ms <= 0) return "—";
+        if (ms < 1000) return Math.round(ms) + " ms";
+        return (ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: ms >= 10000 ? 1 : 2 }) + " giây";
+      };
+      const rate = (value) => {
+        const number = Number(value);
+        if (!Number.isFinite(number) || number <= 0) return "—";
+        return number.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + " token/giây";
+      };
+      const date = (value) => {
+        if (!value) return "Chưa có";
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? "Chưa có" : parsed.toLocaleString("vi-VN");
+      };
+      const compactDate = (value) => {
+        if (!value) return "Chưa có";
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? "Chưa có" : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(parsed);
+      };
+      const statusLabel = (value) => ({ active: "Đang hoạt động", disabled: "Đã tắt", revoked: "Đã thu hồi", expired: "Đã hết hạn" }[String(value || "").toLowerCase()] || "Không rõ trạng thái");
+      const billingLabel = (value) => ({ observed: "Đã đối soát", pending_review: "Chờ đối soát", reserved_fallback: "Dùng hạn mức dự phòng" }[String(value || "").toLowerCase()] || "Đã ghi nhận");
+      const translateError = (message) => {
+        const value = String(message || "");
+        if (/invalid consumer key/i.test(value)) return "API key người dùng không hợp lệ hoặc đã hết quyền truy cập.";
+        if (/service is disabled/i.test(value)) return "Trang kiểm tra mức sử dụng hiện đang tạm tắt.";
+        if (/failed to fetch|networkerror/i.test(value)) return "Không kết nối được tới máy chủ QRouter.";
+        return value || "Không thể tải dữ liệu của key này.";
+      };
+      const setText = (selector, value) => {
+        const element = $(selector);
+        if (element) element.textContent = value == null ? "" : String(value);
+      };
+      const clear = (element) => element.replaceChildren();
+      const element = (tag, className, content) => {
+        const result = document.createElement(tag);
+        if (className) result.className = className;
+        if (content != null) result.textContent = String(content);
+        return result;
+      };
+      const quotaPercent = (snapshot) => {
+        const limit = Number(snapshot && snapshot.limit_tokens || 0);
+        const used = Number(snapshot && snapshot.used_tokens || 0) + Number(snapshot && snapshot.reserved_tokens || 0);
+        return limit > 0 ? Math.min(100, Math.max(0, used / limit * 100)) : 0;
+      };
+      let activeKey = "";
+      let toastTimer = 0;
+
+      function showToast(message, type) {
+        const toast = $("#toast");
+        window.clearTimeout(toastTimer);
+        toast.textContent = message;
+        toast.className = "toast" + (type ? " " + type : "");
+        toast.hidden = false;
+        toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2200);
+      }
+
+      function setFormStatus(message, type) {
+        const status = $("#form-status");
+        status.textContent = message || "";
+        status.className = "form-status" + (type ? " " + type : "");
+        status.hidden = !message;
+      }
+
+      function renderAlerts(alerts) {
+        const root = $("#alerts");
+        clear(root);
+        (alerts || []).forEach((alert) => {
+          const item = element("article", "alert " + (alert.level || "warning"));
+          const copy = element("div");
+          copy.appendChild(element("strong", "", alert.title || "Cảnh báo mức sử dụng"));
+          copy.appendChild(element("p", "", alert.message || "Hãy kiểm tra lại key trước khi tiếp tục."));
+          item.appendChild(copy);
+          root.appendChild(item);
+        });
+      }
+
+      function renderBreakdown(data) {
+        const root = $("#breakdown");
+        clear(root);
+        const tokens = data.tokens || {};
+        const rows = [
+          ["Đầu vào", Number(tokens.input || 0)],
+          ["Đầu ra", Number(tokens.output || 0)],
+          ["Suy luận", Number(tokens.reasoning || 0)],
+          ["Cache", Number(tokens.cached || 0) + Number(tokens.cache_read || 0)],
+          ["Tạo cache", Number(tokens.cache_creation || 0)],
+        ];
+        const maximum = Math.max(1, ...rows.map((row) => row[1]));
+        rows.forEach((row) => {
+          const line = element("div", "breakdown-row");
+          line.appendChild(element("span", "", row[0]));
+          const track = element("div", "breakdown-track");
+          const fill = element("i");
+          fill.style.width = Math.max(2, row[1] / maximum * 100) + "%";
+          track.appendChild(fill);
+          line.appendChild(track);
+          line.appendChild(element("strong", "", fmt(row[1])));
+          root.appendChild(line);
+        });
+      }
+
+      function renderChips(selector, values, fallback) {
+        const root = $(selector);
+        clear(root);
+        const items = values && values.length ? values : [fallback];
+        items.forEach((value) => root.appendChild(element("span", "chip", value)));
+      }
+
+      function renderAccess(data) {
+        const key = data.consumer_key || {};
+        const policy = key.image_policy || {};
+        const image = data.image_usage || {};
+        renderChips("#allowed-models", key.allowed_models, "Mọi model đã cấu hình");
+        renderChips("#ip-allowlist", key.ip_allowlist, "Mọi địa chỉ IP");
+        setText("#key-lifecycle", "Tạo lúc " + compactDate(key.created_at) + " · Hết hạn " + (key.expires_at ? compactDate(key.expires_at) : "Không giới hạn"));
+        setText("#key-updated", compactDate(key.updated_at));
+        setText("#access-state", key.expires_at ? "Có ngày hết hạn" : "Không hết hạn");
+
+        const root = $("#image-limits");
+        clear(root);
+        const stats = [
+          ["Quyền tạo ảnh", policy.enabled === false ? "Đã tắt" : "Đang bật"],
+          ["Đang xử lý", policy.max_concurrent ? fmt(image.active_requests || 0) + " / " + fmt(policy.max_concurrent) : "Không theo dõi"],
+          ["Trong phút này", policy.requests_per_minute ? fmt(image.minute_requests || 0) + " / " + fmt(policy.requests_per_minute) : "Không giới hạn"],
+          ["Trong hôm nay", policy.images_per_day ? fmt(image.day_images || 0) + " / " + fmt(policy.images_per_day) : "Không giới hạn"],
+          ["Mỗi yêu cầu", policy.max_images_per_request ? "Tối đa " + fmt(policy.max_images_per_request) + " ảnh" : "Không theo dõi"],
+        ];
+        stats.forEach((stat) => {
+          const item = element("div", "image-stat");
+          item.appendChild(element("span", "", stat[0]));
+          item.appendChild(element("strong", "", stat[1]));
+          root.appendChild(item);
+        });
+      }
+
+      function renderModels(data) {
+        const root = $("#models");
+        clear(root);
+        const models = data.models || [];
+        setText("#model-total", fmt(models.length) + " model");
+        if (!models.length) {
+          root.appendChild(element("div", "empty", "Chưa có dữ liệu model."));
+          return;
+        }
+        const totalTokens = Math.max(1, models.reduce((total, model) => total + Number(model.total_tokens || 0), 0));
+        models.forEach((model) => {
+          const share = Number(model.total_tokens || 0) / totalTokens * 100;
+          const row = element("article", "model-row");
+          const name = element("div", "model-name");
+          name.appendChild(element("strong", "", model.model || "Không rõ model"));
+          name.appendChild(element("span", "", fmt(model.requests) + " yêu cầu · Dùng gần nhất " + compactDate(model.last_used_at)));
+          row.appendChild(name);
+          const distribution = element("div", "model-share");
+          const track = element("div");
+          const fill = element("i");
+          fill.style.width = Math.max(2, share) + "%";
+          track.appendChild(fill);
+          distribution.appendChild(track);
+          distribution.appendChild(element("span", "", formatPercent(share) + " tổng token tính phí"));
+          row.appendChild(distribution);
+          const tokens = element("div", "model-tokens");
+          tokens.appendChild(element("strong", "", fmt(model.total_tokens) + " token"));
+          tokens.appendChild(element("span", "", "TB " + duration(model.average_latency_ms) + " · P95 " + duration(model.p95_latency_ms)));
+          tokens.appendChild(element("span", "", "TTFT " + duration(model.average_ttft_ms) + " · Thành công " + formatPercent(model.success_rate_percent)));
+          row.appendChild(tokens);
+          root.appendChild(row);
+        });
+      }
+
+      function renderUsage(data) {
+        const root = $("#usage");
+        clear(root);
+        const entries = data.recent_usage || [];
+        setText("#usage-total", fmt(entries.length) + " bản ghi gần nhất");
+        if (!entries.length) {
+          root.appendChild(element("div", "empty", "Chưa có yêu cầu đã quyết toán."));
+          return;
+        }
+        const labels = ["Thời gian", "Model", "Trạng thái", "Độ trễ", "TTFT", "Token tính phí", "Đầu vào", "Đầu ra", "Suy luận", "Cache", "Đối soát"];
+        const table = document.createElement("table");
+        const head = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        labels.forEach((label) => headRow.appendChild(element("th", "", label)));
+        head.appendChild(headRow);
+        table.appendChild(head);
+        const body = document.createElement("tbody");
+        entries.forEach((entry) => {
+          const usage = entry.usage || {};
+          const status = usage.failed ? "Lỗi" + (usage.status_code ? " " + usage.status_code : "") : "Thành công";
+          const row = document.createElement("tr");
+          const values = [
+            compactDate(entry.created_at),
+            entry.model || "Không rõ model",
+            status,
+            duration(usage.latency_ms),
+            duration(usage.ttft_ms),
+            fmt(usage.metered_tokens),
+            fmt(usage.input_tokens),
+            fmt(usage.output_tokens),
+            fmt(usage.reasoning_tokens),
+            fmt(Number(usage.cached_tokens || 0) + Number(usage.cache_read_tokens || 0)),
+            billingLabel(usage.billing_status) + (entry.profile_violation ? " · Lệch cấu hình" : ""),
+          ];
+          values.forEach((value, index) => {
+            const cell = document.createElement("td");
+            cell.setAttribute("data-mobile-label", labels[index]);
+            if (index === 1) cell.appendChild(element("strong", "", value));
+            else if (index === 2) cell.appendChild(element("span", "billing" + (usage.failed ? " error" : ""), value));
+            else if (index === 10) cell.appendChild(element("span", "billing", value));
+            else cell.textContent = value;
+            row.appendChild(cell);
+          });
+          body.appendChild(row);
+        });
+        table.appendChild(body);
+        root.appendChild(table);
+      }
+
+      function render(data) {
+        const key = data.consumer_key || {};
+        const snapshot = data.snapshots && data.snapshots.lifetime || {};
+        const requests = data.requests || {};
+        const tokens = data.tokens || {};
+        const performance = data.performance || {};
+        const recent = data.recent_usage || [];
+        const percent = quotaPercent(snapshot);
+        const effectiveUsed = Number(snapshot.used_tokens || 0) + Number(snapshot.reserved_tokens || 0);
+
+        $("#login").hidden = true;
+        $("#dashboard").classList.add("show");
+        setText("#account-name", key.name || "API key chưa đặt tên");
+        setText("#key-meta", (key.prefix || "Không có tiền tố") + " · ID " + String(key.id || "").slice(0, 8));
+        const status = $("#status");
+        status.textContent = statusLabel(key.status);
+        status.className = "status-pill" + (key.status === "active" ? "" : " bad");
+        setText("#checked-at", "Cập nhật lúc " + date(data.checked_at));
+
+        setText("#requests-today", fmt(requests.today));
+        setText("#requests-today-sub", fmt(requests.hour) + " trong 1 giờ qua");
+        setText("#requests-total", fmt(requests.total));
+        setText("#last-activity", recent.length ? "Gần nhất " + compactDate(recent[0].created_at) : "Chưa có hoạt động");
+        setText("#tokens-today", fmt(tokens.today));
+        setText("#tokens-hour", fmt(tokens.hour) + " trong 1 giờ qua");
+        setText("#tokens-total", fmt(tokens.total));
+        setText("#tokens-reserved", fmt(tokens.reserved) + " đang giữ chỗ");
+        setText("#tokens-remaining", fmt(tokens.remaining));
+        setText("#quota-percent-card", "Đã dùng " + Math.round(percent) + "%");
+        setText("#success-rate", requests.success_rate_percent == null ? "Chưa đo" : formatPercent(requests.success_rate_percent));
+        setText("#success-rate-sub", Number(requests.total || 0) ? (requests.failed == null ? "Chưa đo" : fmt(requests.failed) + " yêu cầu lỗi") : "Chưa có yêu cầu");
+
+        const ring = $("#quota-ring");
+        ring.style.setProperty("--quota-angle", percent * 3.6 + "deg");
+        ring.setAttribute("aria-label", "Đã dùng " + Math.round(percent) + "% hạn mức trọn đời");
+        setText("#quota-ring-value", Math.round(percent) + "%");
+        setText("#quota-label", "Đã dùng " + Math.round(percent) + "%");
+        $("#quota-bar").style.width = percent + "%";
+        setText("#quota-used", fmt(snapshot.used_tokens));
+        setText("#quota-reserved", fmt(snapshot.reserved_tokens));
+        setText("#quota-remaining", fmt(tokens.remaining));
+        setText("#quota-limit", fmt(snapshot.limit_tokens));
+        if (percent >= 100 || Number(snapshot.limit_tokens || 0) === 0) {
+          setText("#quota-status", "Không còn ngân sách");
+          setText("#quota-status-copy", "Yêu cầu có thể bị chặn cho tới khi quản trị viên cấp thêm hạn mức.");
+        } else if (percent >= 90) {
+          setText("#quota-status", "Hạn mức cần chú ý");
+          setText("#quota-status-copy", "Còn " + fmt(tokens.remaining) + " token.");
+        } else {
+          setText("#quota-status", "Sẵn sàng sử dụng");
+          setText("#quota-status-copy", "Còn " + fmt(tokens.remaining) + " token sau khi đã dùng hoặc giữ chỗ " + fmt(effectiveUsed) + " token.");
+        }
+
+        const samples = Number(performance.sample_size || 0);
+        setText("#performance-sample", samples ? fmt(samples) + " mẫu đo" : "Chưa có mẫu đo");
+        setText("#avg-latency", duration(performance.average_latency_ms));
+        setText("#p50-latency", duration(performance.p50_latency_ms));
+        setText("#p95-latency", duration(performance.p95_latency_ms));
+        setText("#avg-ttft", duration(performance.average_ttft_ms));
+        setText("#p95-ttft", duration(performance.p95_ttft_ms));
+        setText("#output-speed", rate(performance.output_tokens_per_second));
+
+        renderAlerts(data.alerts);
+        renderBreakdown(data);
+        renderAccess(data);
+        renderModels(data);
+        renderUsage(data);
+        window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
+
+      async function loadAccount(key, refreshing) {
+        const checkButton = $("#check");
+        const refreshButton = $("#refresh");
+        if (refreshing) {
+          refreshButton.disabled = true;
+          refreshButton.textContent = "Đang làm mới…";
+        } else {
+          checkButton.disabled = true;
+          checkButton.textContent = "Đang kiểm tra…";
+          setFormStatus("", "");
+        }
+        try {
+          const response = await fetch("/v0/account", { headers: { Authorization: "Bearer " + key, Accept: "application/json" } });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Không thể kiểm tra key này.");
+          activeKey = key;
+          sessionStorage.setItem("cpaConsumerKey", key);
+          render(data);
+          if (refreshing) showToast("Đã làm mới dữ liệu.");
+        } catch (error) {
+          const message = translateError(error instanceof Error ? error.message : "Kiểm tra key thất bại.");
+          if (refreshing) showToast(message, "error");
+          else {
+            $("#dashboard").classList.remove("show");
+            $("#login").hidden = false;
+            setFormStatus(message, "error");
+          }
+        } finally {
+          checkButton.disabled = false;
+          checkButton.textContent = "Mở bảng theo dõi";
+          refreshButton.disabled = false;
+          refreshButton.textContent = "Làm mới dữ liệu";
+        }
+      }
+
+      $("#check-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const key = $("#key").value.trim();
+        if (!key) {
+          setFormStatus("Hãy nhập API key người dùng.", "error");
+          $("#key").focus();
+          return;
+        }
+        loadAccount(key, false);
+      });
+
+      $("#toggle-key").addEventListener("click", () => {
+        const input = $("#key");
+        const button = $("#toggle-key");
+        const visible = input.type === "text";
+        input.type = visible ? "password" : "text";
+        button.textContent = visible ? "Hiện key" : "Ẩn key";
+        button.setAttribute("aria-pressed", String(!visible));
+        input.focus();
+      });
+
+      $("#refresh").addEventListener("click", () => {
+        if (activeKey) loadAccount(activeKey, true);
+      });
+
+      $("#different").addEventListener("click", () => {
+        activeKey = "";
+        sessionStorage.removeItem("cpaConsumerKey");
+        $("#dashboard").classList.remove("show");
+        $("#login").hidden = false;
+        $("#key").value = "";
+        setFormStatus("", "");
+        $("#key").focus();
+      });
+
+      const saved = sessionStorage.getItem("cpaConsumerKey");
+      if (saved) {
+        $("#key").value = saved;
+        loadAccount(saved, false);
+      }
+    })();
+  </script>
+</body>
+</html>

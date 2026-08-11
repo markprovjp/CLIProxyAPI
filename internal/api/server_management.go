@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -38,6 +39,7 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.PATCH("/plugins/:id/enabled", s.mgmt.PatchPluginEnabled)
 		mgmt.GET("/plugins/:id/config", s.mgmt.GetPluginConfig)
 		mgmt.PUT("/plugins/:id/config", s.mgmt.PutPluginConfig)
+		mgmt.GET("/wallet-panel", s.serveWalletPanel)
 		mgmt.PATCH("/plugins/:id/config", s.mgmt.PatchPluginConfig)
 
 		mgmt.GET("/debug", s.mgmt.GetDebug)
@@ -82,6 +84,29 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.DELETE("/api-keys", s.mgmt.DeleteAPIKeys)
 		mgmt.GET("/api-key-usage", s.mgmt.GetAPIKeyUsage)
 		mgmt.GET("/usage-queue", s.mgmt.GetUsageQueue)
+
+		mgmt.GET("/key-policies", s.mgmt.GetKeyPolicies)
+		mgmt.POST("/key-policies", s.mgmt.PostKeyPolicy)
+		mgmt.GET("/key-policies/:id", s.mgmt.GetKeyPolicy)
+		mgmt.PATCH("/key-policies/:id", s.mgmt.PatchKeyPolicy)
+		mgmt.DELETE("/key-policies/:id", s.mgmt.DeleteKeyPolicy)
+		mgmt.POST("/key-policies/:id/adjust", s.mgmt.AdjustKeyPolicy)
+		mgmt.POST("/key-policies/:id/reissue", s.mgmt.ReissueKeyPolicy)
+		mgmt.POST("/key-policies/:id/copy", s.mgmt.CopyKeyPolicy)
+		mgmt.POST("/key-policies/:id/pause", s.mgmt.PauseKeyPolicy)
+		mgmt.POST("/key-policies/:id/resume", s.mgmt.ResumeKeyPolicy)
+		mgmt.GET("/ledger", s.mgmt.GetKeyPolicyLedger)
+		mgmt.POST("/ledger/:id/rollback", s.mgmt.RollbackKeyPolicyLedger)
+		mgmt.GET("/payments", s.mgmt.GetKeyPolicyPayments)
+		mgmt.POST("/payments", s.mgmt.PostKeyPolicyPayment)
+		mgmt.POST("/payments/:id/status", s.mgmt.SetKeyPolicyPaymentStatus)
+		mgmt.GET("/rate", s.mgmt.GetKeyPolicyRate)
+		mgmt.POST("/rate", s.mgmt.SetKeyPolicyRate)
+		mgmt.PUT("/rate", s.mgmt.SetKeyPolicyRate)
+		mgmt.GET("/image-limits", s.mgmt.GetKeyPolicyImageLimits)
+		mgmt.POST("/image-limits", s.mgmt.SetKeyPolicyImageLimits)
+		mgmt.PUT("/image-limits", s.mgmt.SetKeyPolicyImageLimits)
+		mgmt.GET("/usage/summary", s.mgmt.GetKeyPolicyUsageSummary)
 
 		mgmt.GET("/gemini-api-key", s.mgmt.GetGeminiKeys)
 		mgmt.PUT("/gemini-api-key", s.mgmt.PutGeminiKeys)
@@ -309,4 +334,26 @@ func (s *Server) serveManagementControlPanel(c *gin.Context) {
 	}
 
 	c.File(filePath)
+}
+
+func (s *Server) serveWalletPanel(c *gin.Context) {
+	if s == nil || s.cfg == nil || s.cfg.Home.Enabled || s.cfg.RemoteManagement.DisableControlPanel {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+
+	staticDir := managementasset.StaticDir(s.configFilePath)
+	if strings.TrimSpace(staticDir) != "" {
+		filePath := filepath.Join(staticDir, "wallet.html")
+		if _, err := os.Stat(filePath); err == nil {
+			c.File(filePath)
+			return
+		} else if !os.IsNotExist(err) {
+			log.WithError(err).Error("failed to stat wallet management panel asset")
+			c.AbortWithStatus(http.StatusInternalServerError)
+			return
+		}
+	}
+
+	c.Data(http.StatusOK, "text/html; charset=utf-8", managementasset.WalletHTML())
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/home"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/homeplugins"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/managementasset"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/misc"
@@ -35,8 +36,10 @@ import (
 	_ "github.com/router-for-me/CLIProxyAPI/v7/internal/translator"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/tui"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
+	sdkaccess "github.com/router-for-me/CLIProxyAPI/v7/sdk/access"
 	sdkAuth "github.com/router-for-me/CLIProxyAPI/v7/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
+	coreusage "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/usage"
 	sdkpluginstore "github.com/router-for-me/CLIProxyAPI/v7/sdk/pluginstore"
 	log "github.com/sirupsen/logrus"
 )
@@ -581,6 +584,23 @@ func main() {
 		cfg.AuthDir = resolvedAuthDir
 	}
 	managementasset.SetCurrentConfig(cfg)
+	serverOptions := []api.ServerOption(nil)
+	if err := os.MkdirAll(cfg.AuthDir, 0o700); err != nil {
+		log.Warnf("key policy wallet disabled: %v", err)
+	} else {
+		walletManager, errWallet := keypolicy.NewManager(keypolicy.StatePath(cfg.AuthDir))
+		if errWallet != nil {
+			log.Warnf("key policy wallet disabled: %v", errWallet)
+		} else if errLoadWallet := walletManager.Load(context.Background()); errLoadWallet != nil {
+			log.Warnf("key policy wallet disabled: %v", errLoadWallet)
+			walletManager = nil
+		} else {
+			keypolicy.SetDefaultManager(walletManager)
+			sdkaccess.RegisterProvider(keypolicy.AccessProviderType, keypolicy.NewAccessProvider(walletManager))
+			coreusage.RegisterNamedPlugin("key-policy", keypolicy.NewUsagePlugin(walletManager))
+			serverOptions = append(serverOptions, api.WithKeyPolicyManager(walletManager))
+		}
+	}
 
 	// Create login options to be used in authentication flows.
 	options := &cmd.LoginOptions{
@@ -592,7 +612,6 @@ func main() {
 	cloudConfigMissing := isCloudDeploy && !configFileExists
 	homeMode := configLoadedFromHome || (cfg != nil && cfg.Home.Enabled)
 	exampleAPIKeySafeMode := shouldEnableExampleAPIKeySafeMode(cfg, commandMode, tuiMode, standalone, cloudConfigMissing, homeMode)
-	serverOptions := []api.ServerOption(nil)
 	if exampleAPIKeySafeMode {
 		matches := safemode.ExampleAPIKeys(cfg.APIKeys)
 		log.WithField("api_keys", strings.Join(matches, ",")).Error("unsafe example API key configured; proxy API endpoints disabled until api-keys is updated")

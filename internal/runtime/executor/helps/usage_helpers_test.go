@@ -127,6 +127,74 @@ func TestParseCodexUsageIncludesCacheWriteTokens(t *testing.T) {
 	}
 }
 
+func TestParseCodexUsageCountsImageOutputs(t *testing.T) {
+	data := []byte(`{"response":{"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"message"},{"type":"image_generation_call","result":"AA=="},{"type":"image_generation_call","result":"BB=="}]}}`)
+	detail, ok := ParseCodexUsage(data)
+	if !ok {
+		t.Fatal("ParseCodexUsage() ok = false, want true")
+	}
+	if detail.TotalTokens != 15 || detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v, want total_tokens 15 image_count 2", detail)
+	}
+}
+
+func TestParseCodexUsageSkipsFailedImageCalls(t *testing.T) {
+	data := []byte(`{"response":{"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"image_generation_call","result":"AA=="},{"type":"image_generation_call","status":"failed","error":{"code":"image_safety_error"}}]}}`)
+	detail, ok := ParseCodexUsage(data)
+	if !ok {
+		t.Fatal("ParseCodexUsage() ok = false, want true")
+	}
+	if detail.TotalTokens != 15 || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v, want total_tokens 15 image_count 1 (failed call not billed)", detail)
+	}
+}
+
+func TestParseCodexUsageCountsToolUsageImageList(t *testing.T) {
+	data := []byte(`{"response":{"tool_usage":{"image_gen":{"images":[{"id":"img_1"},{"id":"img_2"}]}}}}`)
+	detail, ok := ParseCodexUsage(data)
+	if !ok {
+		t.Fatal("ParseCodexUsage() ok = false, want true")
+	}
+	if detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v, want image_count 2 from images list", detail)
+	}
+}
+
+func TestParseCodexImageToolUsageCountsImagesWithTokens(t *testing.T) {
+	data := []byte(`{"response":{"tool_usage":{"image_gen":{"input_tokens":2,"output_tokens":3,"total_tokens":5,"image_count":2,"images":[{"id":"img_1"},{"id":"img_2"}]}}}}`)
+	detail, ok := ParseCodexImageToolUsage(data)
+	if !ok {
+		t.Fatal("ParseCodexImageToolUsage() ok = false, want true")
+	}
+	if detail.TotalTokens != 5 || detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v, want total_tokens 5 image_count 2", detail)
+	}
+}
+
+func TestParseOpenAIUsageCountsImagesDataArray(t *testing.T) {
+	data := []byte(`{"created":123,"data":[{"b64_json":"AA=="},{"url":"https://example.com/i.png"}]}`)
+	detail := ParseOpenAIUsage(data)
+	if detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v, want image_count 2 from data array", detail)
+	}
+}
+
+func TestParseOpenAIUsageCountsRootOutputImageCalls(t *testing.T) {
+	data := []byte(`{"usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10},"output":[{"type":"message"},{"type":"image_generation_call","result":"AA=="}]}`)
+	detail := ParseOpenAIUsage(data)
+	if detail.TotalTokens != 10 || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v, want total_tokens 10 image_count 1 from root output", detail)
+	}
+}
+
+func TestParseOpenAIUsageCountsImageCompletedEvent(t *testing.T) {
+	data := []byte(`{"type":"image_generation.completed","b64_json":"BB==","usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`)
+	detail := ParseOpenAIUsage(data)
+	if detail.TotalTokens != 10 || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v, want total_tokens 10 image_count 1", detail)
+	}
+}
+
 func TestParseOpenAIUsageNormalizesCacheCreationAlias(t *testing.T) {
 	data := []byte(`{"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12,"input_tokens_details":{"cache_creation_tokens":4}}}`)
 	detail := ParseOpenAIUsage(data)
@@ -285,6 +353,91 @@ func TestStreamUsageBufferObserveOpenAIStreamStateTransitions(t *testing.T) {
 			t.Fatal("Detail() ok = false, want true")
 		}
 	})
+}
+
+func TestStreamUsageBufferCountsImageCompletedEvents(t *testing.T) {
+	var buffer StreamUsageBuffer
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.completed","b64_json":"AA==","usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`))
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.completed","b64_json":"BB==","usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`))
+
+	detail, ok := buffer.Detail()
+	if !ok {
+		t.Fatal("Detail() ok = false, want true")
+	}
+	if detail.TotalTokens != 10 || detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v, want total_tokens 10 image_count 2", detail)
+	}
+}
+
+func TestStreamUsageBufferKeepsTokensWhenImageEventArrivesAfterUsage(t *testing.T) {
+	var buffer StreamUsageBuffer
+	buffer.ObserveOpenAIStream([]byte(`data: {"usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`))
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.completed","b64_json":"BB=="}`))
+
+	detail, ok := buffer.Detail()
+	if !ok {
+		t.Fatal("Detail() ok = false, want true")
+	}
+	if detail.TotalTokens != 10 || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v, want usage tokens preserved with image_count 1", detail)
+	}
+}
+
+func TestStreamUsageBufferKeepsTokensWhenImageSnapshotArrivesAfterUsage(t *testing.T) {
+	var buffer StreamUsageBuffer
+	buffer.ObserveOpenAIStream([]byte(`data: {"usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`))
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"response.completed","response":{"output":[{"type":"image_generation_call","result":"AA=="}]}}`))
+
+	detail, ok := buffer.Detail()
+	if !ok || detail.TotalTokens != 10 || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v ok=%v, want preserved tokens with snapshot image_count 1", detail, ok)
+	}
+}
+
+func TestStreamUsageBufferDoesNotDoubleCountSnapshotsAndCompletedEvents(t *testing.T) {
+	snapshot := `data: {"type":"response.completed","response":{"output":[{"type":"image_generation_call","result":"AA=="},{"type":"image_generation_call","result":"BB=="}]},"usage":{"input_tokens":4,"output_tokens":6,"total_tokens":10}}`
+	completed := []string{
+		`data: {"type":"image_generation.completed","b64_json":"AA=="}`,
+		`data: {"type":"image_generation.completed","b64_json":"BB=="}`,
+	}
+	orders := map[string][]string{
+		"snapshot before events": append([]string{snapshot}, completed...),
+		"snapshot after events":  append(append([]string(nil), completed...), snapshot),
+	}
+	for name, lines := range orders {
+		t.Run(name, func(t *testing.T) {
+			var buffer StreamUsageBuffer
+			for _, line := range lines {
+				buffer.ObserveOpenAIStream([]byte(line))
+			}
+			detail, ok := buffer.Detail()
+			if !ok || detail.TotalTokens != 10 || detail.ImageCount != 2 {
+				t.Fatalf("detail = %+v ok=%v, want total_tokens 10 image_count 2", detail, ok)
+			}
+		})
+	}
+}
+
+func TestStreamUsageBufferCountsRootImageCount(t *testing.T) {
+	var buffer StreamUsageBuffer
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.completed","image_count":2}`))
+	detail, ok := buffer.Detail()
+	if !ok || detail.ImageCount != 2 {
+		t.Fatalf("detail = %+v ok=%v, want root image_count 2", detail, ok)
+	}
+}
+
+func TestStreamUsageBufferIgnoresPartialImageEvents(t *testing.T) {
+	var buffer StreamUsageBuffer
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.partial_image","b64_json":"AA==","partial_image_index":0}`))
+	if detail, ok := buffer.Detail(); ok {
+		t.Fatalf("Detail() = (%+v, true) after partial event, want empty buffer", detail)
+	}
+	buffer.ObserveOpenAIStream([]byte(`data: {"type":"image_generation.completed","b64_json":"BB=="}`))
+	detail, ok := buffer.Detail()
+	if !ok || detail.ImageCount != 1 {
+		t.Fatalf("detail = %+v ok=%v, want image_count 1 after completed event", detail, ok)
+	}
 }
 
 func TestStreamUsageBufferPreservesOnlyZeroUsage(t *testing.T) {

@@ -15,9 +15,12 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v7/internal/keypolicy"
+	internallogging "github.com/router-for-me/CLIProxyAPI/v7/internal/logging"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executionregistry"
 	coreexecutor "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/executor"
+	"github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/usage"
 )
 
 type apiKeyFirstSelector struct{}
@@ -1105,5 +1108,147 @@ func TestSidebandURLShapes(t *testing.T) {
 		if got := callIDFromLocation(location); got != want {
 			t.Errorf("callIDFromLocation(%q) = %q, want %q", location, got, want)
 		}
+	}
+}
+
+type liveUsageCapture struct {
+	record    usage.Record
+	requestID string
+}
+
+type captureLiveUsagePlugin struct {
+	records chan liveUsageCapture
+}
+
+func (p *captureLiveUsagePlugin) HandleUsage(ctx context.Context, record usage.Record) {
+	if p == nil || p.records == nil {
+		return
+	}
+	p.records <- liveUsageCapture{record: record, requestID: internallogging.GetRequestID(ctx)}
+}
+
+func walletLiveGinMiddleware(t *testing.T, keyID, requestID string) gin.HandlerFunc {
+	t.Helper()
+	return func(c *gin.Context) {
+		internallogging.SetGinRequestID(c, requestID)
+		c.Request = c.Request.WithContext(internallogging.WithRequestID(c.Request.Context(), requestID))
+		c.Set("accessProvider", keypolicy.AccessProviderType)
+		c.Set("accessMetadata", map[string]string{"policy_key_id": keyID})
+		c.Next()
+	}
+}
+
+func TestHandleWalletKeyRejectedBeforeUpstream(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	manager := auth.NewManager(nil, &apiKeyFirstSelector{}, nil)
+	executor := &captureExecutor{responseBody: io.NopCloser(strings.NewReader("v=0"))}
+	manager.RegisterExecutor(executor)
+	handler := NewHandler(manager, nil)
+
+	records := make(chan liveUsageCapture, 4)
+	usage.RegisterNamedPlugin("test:live-wallet-reject", &captureLiveUsagePlugin{records: records})
+
+	router := gin.New()
+	router.Use(walletLiveGinMiddleware(t, "policy-key-1", "wallet-live-request-1"))
+	router.POST("/v1/live", handler.Handle)
+
+	const boundary = "wallet-reject-boundary"
+	body := multipartBody(boundary, "v=0", `{"model":"gpt-live-1-codex"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/live", strings.NewReader(body))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusForbidden, recorder.Body.String())
+	}
+	if executor.httpCalls.Load() != 0 {
+		t.Fatalf("upstream calls = %d, want 0 (wallet live must fail closed)", executor.httpCalls.Load())
+	}
+	select {
+	case capture := <-records:
+		if !capture.record.Failed {
+			t.Fatalf("record.Failed = false, want true; record=%+v", capture.record)
+		}
+		if capture.record.Provider != "codex" {
+			t.Fatalf("record.Provider = %q, want codex", capture.record.Provider)
+		}
+		if capture.requestID != "wallet-live-request-1" {
+			t.Fatalf("record request id = %q, want wallet-live-request-1", capture.requestID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no failure usage record published for rejected wallet live request")
+	}
+}
+
+func TestHandleNonWalletLiveDoesNotPublishUsage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	manager := auth.NewManager(nil, &apiKeyFirstSelector{}, nil)
+	responseBody := &trackedResponseBody{Reader: strings.NewReader("v=0\r\na=ice-lite\r\n")}
+	executor := &captureExecutor{responseBody: responseBody}
+	manager.RegisterExecutor(executor)
+	registerCredential(t, manager, &auth.Auth{
+		ID:       "codex-oauth",
+		Provider: "codex",
+		Status:   auth.StatusActive,
+		Metadata: map[string]any{
+			"access_token": "[REDACTED:Generic Password Field]",
+			"account_id":   "account-123",
+		},
+	})
+	handler := NewHandler(manager, nil)
+
+	records := make(chan liveUsageCapture, 4)
+	usage.RegisterNamedPlugin("test:live-nonwallet", &captureLiveUsagePlugin{records: records})
+
+	router := gin.New()
+	router.POST("/v1/live", handler.Handle)
+
+	const boundary = "nonwallet-boundary"
+	body := multipartBody(boundary, "v=0\r\na=setup:actpass", `{"model":"gpt-live-1-codex"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/live", strings.NewReader(body))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d; body=%s", recorder.Code, http.StatusCreated, recorder.Body.String())
+	}
+	if executor.request == nil {
+		t.Fatal("non-wallet live request did not reach upstream")
+	}
+	select {
+	case capture := <-records:
+		t.Fatalf("non-wallet live request published usage record %+v (requestID=%q)", capture.record, capture.requestID)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func TestPolicyKeyIDFromGin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+
+	ginCtx.Set("accessProvider", keypolicy.AccessProviderType)
+	ginCtx.Set("accessMetadata", map[string]string{"policy_key_id": "key-1"})
+	if got := policyKeyIDFromGin(ginCtx); got != "key-1" {
+		t.Fatalf("map[string]string metadata: policy key id = %q, want key-1", got)
+	}
+
+	ginCtx.Set("accessMetadata", map[string]any{"policy_key_id": "key-2"})
+	if got := policyKeyIDFromGin(ginCtx); got != "key-2" {
+		t.Fatalf("map[string]any metadata: policy key id = %q, want key-2", got)
+	}
+
+	ginCtx.Set("accessProvider", "config-inline")
+	if got := policyKeyIDFromGin(ginCtx); got != "" {
+		t.Fatalf("non-wallet provider: policy key id = %q, want empty", got)
+	}
+
+	ginCtx.Set("accessProvider", keypolicy.AccessProviderType)
+	ginCtx.Set("accessMetadata", map[string]string{"other": "value"})
+	if got := policyKeyIDFromGin(ginCtx); got != "" {
+		t.Fatalf("missing policy_key_id: got %q, want empty", got)
 	}
 }

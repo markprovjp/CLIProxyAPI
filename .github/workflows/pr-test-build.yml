@@ -1,14 +1,21 @@
 name: pr-test-build
 
 on:
+  workflow_call:
   pull_request:
-
+  push:
+    branches:
+      - dev
 permissions:
   contents: read
 
+concurrency:
+  group: pr-test-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -17,8 +24,25 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Refresh models catalog
-        run: bash .github/scripts/refresh-model-catalogs.sh
+      - name: Verify formatting
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf 'Unformatted Go files:\n%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Verify module checksums
+        run: go mod verify
+      - name: Verify deployment scripts
+        run: |
+          bash -n .github/scripts/deploy-production.sh
+          sh -n .github/scripts/deploy-ssh-gate.sh
+      - name: Test
+        run: go test ./...
+      - name: Test wallet and API packages with race detector
+        run: go test -race ./internal/keypolicy/... ./internal/api/...
+      - name: Build Docker image
+        run: docker build --tag cli-proxy-api:ci .
       - name: Build
         run: |
           go build -o test-output ./cmd/server
